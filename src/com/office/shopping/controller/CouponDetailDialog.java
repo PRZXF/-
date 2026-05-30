@@ -90,7 +90,7 @@ public class CouponDetailDialog extends JDialog {
     private void loadCoupons() {
         couponListPanel.removeAll();
 
-        List<Coupon> validCoupons = couponService.getAllValidCoupons();
+        List<Coupon> validCoupons = couponService.getValidCouponsBySellerId(product.getSellerId());
         boolean hasCoupon = false;
 
         for (Coupon coupon : validCoupons) {

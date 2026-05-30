@@ -260,7 +260,7 @@ public class CouponDAO {
     }
 
     /**
-     * 获取所有有效优惠券
+     * 获取所有有效优惠券（全场可用或商品专属）
      */
     public List<Coupon> getAllValidCoupons() {
         List<Coupon> coupons = new ArrayList<>();
