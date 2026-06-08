@@ -23,8 +23,8 @@ public class CouponDAO {
      */
     public int addCoupon(Coupon coupon) {
         String sql = "INSERT INTO coupons (seller_id, name, type, discount, cash_amount, " +
-                "min_amount, quantity, remaining_quantity, start_time, end_time, create_time, enabled, product_id) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                "min_amount, quantity, remaining_quantity, start_time, end_time, create_time, enabled, product_id, per_user_limit) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
         try (Connection conn = DBUtil.getConnection();
                 PreparedStatement pstmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
@@ -42,6 +42,7 @@ public class CouponDAO {
             pstmt.setTimestamp(11, new Timestamp(coupon.getCreateTime().getTime()));
             pstmt.setBoolean(12, coupon.isEnabled());
             pstmt.setInt(13, coupon.getProductId());
+            pstmt.setInt(14, coupon.getPerUserLimit());
 
             pstmt.executeUpdate();
 

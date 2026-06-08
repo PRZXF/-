@@ -1,0 +1,1 @@
+ALTER TABLE users ADD COLUMN points INT DEFAULT 0 COMMENT '用户积分';

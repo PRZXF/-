@@ -1,8 +1,10 @@
 package com.office.shopping.controller;
 
 import com.office.shopping.util.ButtonStyle;
+import com.office.shopping.model.Coupon;
 import com.office.shopping.model.Product;
 import com.office.shopping.model.User;
+import com.office.shopping.service.CouponService;
 import com.office.shopping.service.ProductService;
 import com.office.shopping.util.SearchHistory;
 import com.office.shopping.dao.ProductDAO;
@@ -45,6 +47,9 @@ public class MainPanel extends JPanel {
 
     /** 商品服务，处理商品相关的业务逻辑 */
     private ProductService productService = new ProductService();
+
+    /** 优惠券服务，处理优惠券相关的业务逻辑 */
+    private CouponService couponService = new CouponService();
 
     /** 商品展示面板，用于显示商品卡片 */
     private JPanel productPanel;
@@ -130,8 +135,22 @@ public class MainPanel extends JPanel {
         setLayout(new BorderLayout()); // 设置边框布局管理器
         setBackground(new Color(245, 245, 245)); // 设置浅灰色背景，更现代的视觉效果
 
-        // 显示广告轮播图（每次登录只显示一次，卖家不显示）
-        if (!adShown && !"seller".equals(currentUser.getRole())) { // 判断广告是否已显示且用户不是卖家
+        // 如果是管理员，显示空白页面
+        if ("admin".equals(currentUser.getRole())) {
+            JPanel emptyPanel = new JPanel();
+            emptyPanel.setBackground(Color.WHITE);
+            emptyPanel.setLayout(new FlowLayout(FlowLayout.CENTER, 0, 200));
+            JLabel emptyLabel = new JLabel("管理员模式");
+            emptyLabel.setFont(new Font("微软雅黑", Font.BOLD, 24));
+            emptyLabel.setForeground(new Color(150, 150, 150));
+            emptyPanel.add(emptyLabel);
+            add(emptyPanel, BorderLayout.CENTER);
+            return; // 直接返回，不再构建商品展示界面
+        }
+
+        // 显示广告轮播图（每次登录只显示一次，卖家和管理员不显示）
+        boolean isBuyer = "buyer".equals(currentUser.getRole());
+        if (!adShown && isBuyer) { // 判断广告是否已显示且用户是买家
             // 使用 mainController 获取主窗口，避免 getWindowAncestor 返回 null
             JFrame parentFrame = mainController.getFrame();
             if (parentFrame != null) {
@@ -614,20 +633,192 @@ public class MainPanel extends JPanel {
         int startIndex = (currentPage - 1) * pageSize; // 计算起始索引
         int endIndex = Math.min(startIndex + pageSize, filteredProducts.size()); // 计算结束索引
 
-        // 添加商品卡片
-        int productCount = 0; // 已添加的商品数量
-        for (int i = startIndex; i < endIndex; i++) { // 遍历当前页商品
-            Product product = filteredProducts.get(i); // 获取商品对象
-            JPanel productCard = createProductCard(product); // 创建商品卡片
-            productPanel.add(productCard); // 添加到面板
-            productCount++; // 计数增加
-        }
+        // 根据当前视图模式执行不同的翻页逻辑
+        if (cardViewMode) {
+            // 卡片视图翻页
+            // 添加商品卡片
+            int productCount = 0; // 已添加的商品数量
+            for (int i = startIndex; i < endIndex; i++) { // 遍历当前页商品
+                Product product = filteredProducts.get(i); // 获取商品对象
+                JPanel productCard = createProductCard(product); // 创建商品卡片
+                productPanel.add(productCard); // 添加到面板
+                productCount++; // 计数增加
+            }
 
-        // 确保至少显示12张卡片（保持布局美观）
-        while (productCount < 12) { // 如果商品不足12个
-            JPanel emptyCard = createEmptyProductCard(); // 创建空卡片占位
-            productPanel.add(emptyCard); // 添加空卡片
-            productCount++; // 计数增加
+            // 确保至少显示12张卡片（保持布局美观）
+            while (productCount < 12) { // 如果商品不足12个
+                JPanel emptyCard = createEmptyProductCard(); // 创建空卡片占位
+                productPanel.add(emptyCard); // 添加空卡片
+                productCount++; // 计数增加
+            }
+        } else {
+            // 表格视图翻页 - 保持与切换视图模式时一致的样式
+            // 创建表格模型
+            DefaultTableModel model = new DefaultTableModel() {
+                @Override
+                public boolean isCellEditable(int row, int column) {
+                    return column == 1; // 只有选择列可编辑
+                }
+            };
+            model.setColumnIdentifiers(new Object[] { "序号", "", "商品名称", "价格", "库存", "状态", "操作" });
+
+            // 添加数据
+            List<Product> pageProducts = filteredProducts.subList(startIndex, endIndex);
+            selectedProductIds.clear(); // 清空选中列表
+
+            int index = startIndex + 1; // 序号从当前页第一条开始
+            for (Product p : pageProducts) {
+                model.addRow(new Object[] {
+                        index++, // 序号
+                        false, // 勾选框默认未选中
+                        p.getName(),
+                        "¥" + String.format("%.2f", p.getPrice()),
+                        p.getStock(),
+                        "on_shelf".equals(p.getStatus()) ? "上架" : "下架",
+                        p.getId() // 存储商品ID用于操作
+                });
+            }
+
+            // 创建表格
+            JTable table = new JTable(model);
+            currentTable = table;
+            table.setFont(new Font("微软雅黑", Font.PLAIN, 14));
+            table.setRowHeight(45);
+            table.setBackground(Color.WHITE);
+            table.setGridColor(new Color(220, 220, 220));
+            table.setShowHorizontalLines(true);
+            table.setShowVerticalLines(true);
+            table.setIntercellSpacing(new Dimension(0, 0));
+
+            // 设置列宽
+            table.getColumnModel().getColumn(0).setPreferredWidth(50); // 序号列
+            table.getColumnModel().getColumn(1).setPreferredWidth(40); // 勾选框列
+            table.getColumnModel().getColumn(2).setPreferredWidth(200); // 商品名称
+            table.getColumnModel().getColumn(3).setPreferredWidth(100); // 价格
+            table.getColumnModel().getColumn(4).setPreferredWidth(80); // 库存
+            table.getColumnModel().getColumn(5).setPreferredWidth(80); // 状态
+            table.getColumnModel().getColumn(6).setPreferredWidth(120); // 操作
+
+            // 设置勾选框列的单元格渲染器和编辑器
+            table.getColumnModel().getColumn(1).setCellRenderer(new DefaultTableCellRenderer() {
+                @Override
+                public Component getTableCellRendererComponent(JTable table, Object value,
+                        boolean isSelected, boolean hasFocus, int row, int column) {
+                    JCheckBox checkBox = new JCheckBox();
+                    checkBox.setSelected(value != null && (Boolean) value);
+                    checkBox.setHorizontalAlignment(SwingConstants.CENTER);
+                    return checkBox;
+                }
+            });
+            table.getColumnModel().getColumn(1).setCellEditor(new DefaultCellEditor(new JCheckBox()));
+
+            // 设置表头样式
+            JTableHeader header = table.getTableHeader();
+            header.setFont(new Font("微软雅黑", Font.BOLD, 14));
+            header.setBackground(new Color(59, 130, 246));
+            header.setForeground(Color.WHITE);
+            header.setReorderingAllowed(false);
+
+            // 添加全选复选框到表头（勾选框列）
+            final JCheckBox selectAllCheckBox = new JCheckBox();
+            header.getColumnModel().getColumn(1).setHeaderRenderer(new CheckBoxHeaderRenderer(selectAllCheckBox));
+
+            // 为表头添加鼠标监听器处理全选复选框点击
+            header.addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override
+                public void mouseClicked(java.awt.event.MouseEvent e) {
+                    int column = header.columnAtPoint(e.getPoint());
+                    if (column == 1) { // 勾选框列
+                        Rectangle cellRect = header.getHeaderRect(column);
+                        int checkBoxX = cellRect.x + (cellRect.width - 60) / 2;
+                        int checkBoxWidth = 60;
+                        if (e.getX() >= checkBoxX && e.getX() <= checkBoxX + checkBoxWidth) {
+                            boolean newState = !selectAllCheckBox.isSelected();
+                            selectAllCheckBox.setSelected(newState);
+                            for (int i = 0; i < model.getRowCount(); i++) {
+                                model.setValueAt(newState, i, 1);
+                            }
+                            updateBatchButtonsVisibility();
+                        }
+                    }
+                }
+            });
+
+            // 创建自定义单元格渲染器用于操作列
+            DetailButtonRenderer renderer = new DetailButtonRenderer(filteredProducts, this);
+            table.getColumnModel().getColumn(6).setCellRenderer(renderer);
+
+            // 添加勾选框变化监听器
+            model.addTableModelListener(e -> {
+                int column = e.getColumn();
+                int row = e.getFirstRow();
+                if (column == 1 && row >= 0) {
+                    boolean selected = (Boolean) model.getValueAt(row, 1);
+                    int productId = (Integer) model.getValueAt(row, 6);
+                    if (selected) {
+                        if (!selectedProductIds.contains(productId)) {
+                            selectedProductIds.add(productId);
+                        }
+                    } else {
+                        selectedProductIds.remove(Integer.valueOf(productId));
+                    }
+                    updateBatchButtonsVisibility();
+                    // 更新全选复选框状态
+                    boolean allSelected = true;
+                    for (int i = 0; i < model.getRowCount(); i++) {
+                        if (!((Boolean) model.getValueAt(i, 1))) {
+                            allSelected = false;
+                            break;
+                        }
+                    }
+                    selectAllCheckBox.setSelected(allSelected);
+                    header.repaint();
+                }
+            });
+
+            // 添加鼠标监听器处理详情按钮点击
+            table.addMouseListener(new java.awt.event.MouseAdapter() {
+                public void mouseClicked(java.awt.event.MouseEvent e) {
+                    int row = table.rowAtPoint(e.getPoint());
+                    int col = table.columnAtPoint(e.getPoint());
+                    if (col == 6 && row >= 0) {
+                        Object value = model.getValueAt(row, col);
+                        if (value instanceof Integer) {
+                            int productId = (Integer) value;
+                            Product product = null;
+                            for (Product p : filteredProducts) {
+                                if (p.getId() == productId) {
+                                    product = p;
+                                    break;
+                                }
+                            }
+                            if (product != null) {
+                                // 将商品详情压入栈
+                                mainController.getWindowStack().push("product_detail_" + product.getId());
+                                System.out.println("=== 商品详情打开 ===");
+                                mainController.printStack();
+
+                                new ProductDetailDialog((JFrame) SwingUtilities.getWindowAncestor(MainPanel.this),
+                                        product, currentUser, mainController);
+
+                                // 对话框关闭后，从栈中移除
+                                mainController.getWindowStack().pop();
+                                System.out.println("=== 商品详情关闭 ===");
+                                mainController.printStack();
+                            }
+                        }
+                    }
+                }
+            });
+
+            // 添加表格到滚动面板
+            JScrollPane scrollPane = new JScrollPane(table);
+            scrollPane.setBorder(BorderFactory.createLineBorder(new Color(220, 220, 220)));
+            scrollPane.getVerticalScrollBar().setUnitIncrement(16);
+
+            // 清空 productPanel 中的所有组件，然后添加新的滚动面板
+            productPanel.removeAll();
+            productPanel.add(scrollPane);
         }
 
         // 刷新面板
@@ -1023,8 +1214,12 @@ public class MainPanel extends JPanel {
         infoPanel.setLayout(new BoxLayout(infoPanel, BoxLayout.Y_AXIS)); // 设置垂直布局
         infoPanel.setBackground(Color.WHITE); // 设置白色背景
 
-        // 商品名称
-        JLabel nameLabel = new JLabel(product.getName()); // 创建名称标签
+        // 商品名称（最多显示6个字符）
+        String productName = product.getName();
+        if (productName != null && productName.length() > 6) {
+            productName = productName.substring(0, 6) + "...";
+        }
+        JLabel nameLabel = new JLabel(productName); // 创建名称标签
         nameLabel.setFont(new Font("微软雅黑", Font.BOLD, 16)); // 设置字体
         nameLabel.setAlignmentX(Component.LEFT_ALIGNMENT); // 左对齐
 
@@ -1067,6 +1262,20 @@ public class MainPanel extends JPanel {
         stockLabel.setForeground(new Color(76, 175, 80)); // 设置绿色
 
         priceStockPanel.add(priceLabel); // 添加价格标签
+
+        // 检查商品是否有优惠券，如果有则显示优惠券标签
+        List<Coupon> coupons = couponService.getProductCoupons(product.getId());
+        if (coupons != null && !coupons.isEmpty()) {
+            JLabel couponLabel = new JLabel(" 券 ");
+            couponLabel.setFont(new Font("微软雅黑", Font.BOLD, 12));
+            couponLabel.setForeground(Color.WHITE);
+            couponLabel.setBackground(new Color(220, 53, 69));
+            couponLabel.setOpaque(true);
+            // 使用圆角边框
+            couponLabel.setBorder(BorderFactory.createLineBorder(new Color(220, 53, 69), 2, true));
+            priceStockPanel.add(couponLabel);
+        }
+
         priceStockPanel.add(stockLabel); // 添加库存标签
         priceStockPanel.setAlignmentX(Component.LEFT_ALIGNMENT); // 左对齐
 
@@ -1161,15 +1370,56 @@ public class MainPanel extends JPanel {
 
         card.add(infoPanel, BorderLayout.CENTER); // 添加信息面板到卡片中央
 
+        // 为按钮面板中的所有按钮添加事件监听器，阻止事件冒泡
+        for (Component comp : buttonPanel.getComponents()) {
+            if (comp instanceof JButton) {
+                JButton btn = (JButton) comp;
+                btn.addMouseListener(new java.awt.event.MouseAdapter() {
+                    @Override
+                    public void mouseClicked(java.awt.event.MouseEvent e) {
+                        e.consume(); // 阻止事件冒泡到卡片
+                    }
+                });
+            }
+        }
+
         // 添加点击事件，显示商品详情
         card.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override
             public void mouseClicked(java.awt.event.MouseEvent e) {
+                // 检查点击的组件是否是按钮或按钮的子组件
+                Component source = (Component) e.getSource();
+                Component clickedComponent = SwingUtilities.getDeepestComponentAt(card, e.getX(), e.getY());
+
+                // 如果点击的是按钮或按钮内的组件，不打开详情
+                if (clickedComponent != null) {
+                    Component parent = clickedComponent.getParent();
+                    while (parent != null && parent != card) {
+                        if (parent instanceof JButton) {
+                            return; // 点击的是按钮，不打开详情
+                        }
+                        parent = parent.getParent();
+                    }
+                    if (clickedComponent instanceof JButton) {
+                        return; // 点击的是按钮，不打开详情
+                    }
+                }
+
                 // 获取父窗口
                 JFrame parentFrame = (JFrame) SwingUtilities.getWindowAncestor(card);
-                // 创建商品详情对话框
-                ProductDetailDialog detailDialog = new ProductDetailDialog(parentFrame, product, currentUser);
-                detailDialog.setVisible(true); // 显示对话框
+
+                // 将当前页面压入栈（记录打开详情前的页面）
+                mainController.getWindowStack().push("product_detail_" + product.getId());
+                System.out.println("=== 商品详情打开 ===");
+                mainController.printStack();
+
+                // 创建商品详情对话框（构造函数中会自动显示，且是阻塞调用）
+                new ProductDetailDialog(parentFrame, product, currentUser, mainController);
+
+                // 对话框关闭后，从栈中移除
+                mainController.getWindowStack().pop();
+                System.out.println("=== 商品详情关闭 ===");
+                mainController.printStack();
             }
 
             @Override
@@ -1706,6 +1956,19 @@ public class MainPanel extends JPanel {
             table.getColumnModel().getColumn(5).setPreferredWidth(80); // 状态
             table.getColumnModel().getColumn(6).setPreferredWidth(120); // 操作
 
+            // 设置勾选框列的单元格渲染器和编辑器
+            table.getColumnModel().getColumn(1).setCellRenderer(new DefaultTableCellRenderer() {
+                @Override
+                public Component getTableCellRendererComponent(JTable table, Object value,
+                        boolean isSelected, boolean hasFocus, int row, int column) {
+                    JCheckBox checkBox = new JCheckBox();
+                    checkBox.setSelected(value != null && (Boolean) value);
+                    checkBox.setHorizontalAlignment(SwingConstants.CENTER);
+                    return checkBox;
+                }
+            });
+            table.getColumnModel().getColumn(1).setCellEditor(new DefaultCellEditor(new JCheckBox()));
+
             // 设置表头样式
             JTableHeader header = table.getTableHeader();
             header.setFont(new Font("微软雅黑", Font.BOLD, 14));
@@ -1793,8 +2056,18 @@ public class MainPanel extends JPanel {
                                 }
                             }
                             if (product != null) {
+                                // 将商品详情压入栈
+                                mainController.getWindowStack().push("product_detail_" + product.getId());
+                                System.out.println("=== 商品详情打开 ===");
+                                mainController.printStack();
+
                                 new ProductDetailDialog((JFrame) SwingUtilities.getWindowAncestor(MainPanel.this),
-                                        product, currentUser);
+                                        product, currentUser, mainController);
+
+                                // 对话框关闭后，从栈中移除
+                                mainController.getWindowStack().pop();
+                                System.out.println("=== 商品详情关闭 ===");
+                                mainController.printStack();
                             }
                         }
                     }
@@ -1807,55 +2080,6 @@ public class MainPanel extends JPanel {
             scrollPane.getVerticalScrollBar().setUnitIncrement(16);
 
             tablePanel.add(scrollPane, BorderLayout.CENTER);
-
-            // 创建表格视图专用分页面板
-            final List<Product> finalProductsForPagination = products;
-            JPanel tablePaginationPanel = new JPanel();
-            tablePaginationPanel.setLayout(new FlowLayout(FlowLayout.CENTER, 15, 10));
-            tablePaginationPanel.setBackground(new Color(245, 245, 245));
-
-            JButton tablePrevButton = new JButton("上一页");
-            ButtonStyle.setDefaultStyle(tablePrevButton);
-            ButtonStyle.setSmallButton(tablePrevButton);
-
-            JButton tableNextButton = new JButton("下一页");
-            ButtonStyle.setDefaultStyle(tableNextButton);
-            ButtonStyle.setSmallButton(tableNextButton);
-
-            JLabel tablePageInfoLabel = new JLabel();
-            int totalPages = (int) Math.ceil((double) products.size() / pageSize);
-            tablePageInfoLabel.setText("第 " + currentPage + " 页，共 " + totalPages + " 页");
-            tablePageInfoLabel.setFont(new Font("微软雅黑", Font.PLAIN, 12));
-
-            tablePaginationPanel.add(tablePrevButton);
-            tablePaginationPanel.add(tablePageInfoLabel);
-            tablePaginationPanel.add(tableNextButton);
-
-            tablePanel.add(tablePaginationPanel, BorderLayout.SOUTH);
-
-            // 上一页按钮事件
-            tablePrevButton.addActionListener(e -> {
-                if (currentPage > 1) {
-                    currentPage--;
-                    toggleViewMode(); // 先切换到卡片视图
-                    toggleViewMode(); // 再切换回表格视图（这样会重新渲染）
-                }
-            });
-
-            // 下一页按钮事件
-            tableNextButton.addActionListener(e -> {
-                int total = (int) Math.ceil((double) finalProductsForPagination.size() / pageSize);
-                if (currentPage < total) {
-                    currentPage++;
-                    toggleViewMode(); // 先切换到卡片视图
-                    toggleViewMode(); // 再切换回表格视图（这样会重新渲染）
-                }
-            });
-
-            // 初始状态下根据页码更新按钮状态
-            int total = (int) Math.ceil((double) finalProductsForPagination.size() / pageSize);
-            tablePrevButton.setEnabled(currentPage > 1);
-            tableNextButton.setEnabled(currentPage < total);
 
             productPanel.add(tablePanel, BorderLayout.CENTER);
             productPanel.revalidate();

@@ -223,4 +223,50 @@ public class OrderDAO {
             e.printStackTrace(); // 打印异常信息
         }
     }
+
+    /**
+     * 获取按日期统计的账单数据
+     * @param type 日期类型: day, month, year
+     * @return 统计结果列表 [日期, 实付金额, 原价, 抽成利润]
+     */
+    public List<String[]> getBillStatsByDate(String type) {
+        List<String[]> stats = new ArrayList<>();
+        String dateFormat;
+        switch (type) {
+            case "year": dateFormat = "%Y"; break;
+            case "month": dateFormat = "%Y-%m"; break;
+            default: dateFormat = "%Y-%m-%d";
+        }
+        
+        // 只统计已完成的订单
+        // 实付金额 = total_amount（买家实际支付的金额）
+        // 原价 = 所有订单项的原价总和（从order_items表计算）
+        // 抽成利润 = 实付金额 * 抽成比例（假设抽成比例为15%）
+        String sql = "SELECT date_format(o.order_date, ?) as date_str, " +
+                     "SUM(o.total_amount) as total_actual_pay, " +
+                     "SUM(COALESCE(oi.price * oi.quantity, 0)) as total_original_price, " +
+                     "SUM(o.total_amount * 0.15) as total_profit " +
+                     "FROM orders o " +
+                     "LEFT JOIN order_items oi ON o.id = oi.order_id " +
+                     "WHERE o.status = 'completed' " +
+                     "GROUP BY date_str " +
+                     "ORDER BY date_str";
+        
+        try (Connection conn = DBUtil.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setString(1, dateFormat);
+            ResultSet rs = pstmt.executeQuery();
+            while (rs.next()) {
+                String[] row = new String[4];
+                row[0] = rs.getString("date_str");
+                row[1] = String.valueOf(rs.getDouble("total_actual_pay"));
+                row[2] = String.valueOf(rs.getDouble("total_original_price"));
+                row[3] = String.valueOf(rs.getDouble("total_profit"));
+                stats.add(row);
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return stats;
+    }
 }

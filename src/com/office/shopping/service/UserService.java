@@ -2,6 +2,7 @@ package com.office.shopping.service; // 声明包名
 
 import com.office.shopping.dao.UserDAO; // 导入用户数据访问对象
 import com.office.shopping.model.User; // 导入用户模型类
+import java.util.List;
 
 /**
  * 用户服务类
@@ -48,5 +49,29 @@ public class UserService { // 定义用户服务类
      */
     public void register(User user) { // 用户注册方法
         userDAO.addUser(user); // 调用DAO添加用户
+    }
+
+    /**
+     * 获取所有非管理员用户
+     */
+    public List<User> getAllUsersExceptAdmin() {
+        return userDAO.getAllUsersExceptAdmin();
+    }
+
+    /**
+     * 获取按日期统计的用户数量
+     * @param type 日期类型: day, month, year
+     * @return 统计结果列表
+     */
+    public List<String[]> getUserStatsByDate(String type) {
+        return userDAO.getUserStatsByDate(type);
+    }
+
+    /**
+     * 获取用户总数统计
+     * @return [总用户数, 商家数, 买家数]
+     */
+    public int[] getUserCountStats() {
+        return userDAO.getUserCountStats();
     }
 }

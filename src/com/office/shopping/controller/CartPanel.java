@@ -472,8 +472,18 @@ public class CartPanel extends JPanel { // 定义购物车面板类
         card.addMouseListener(new java.awt.event.MouseAdapter() { // 添加鼠标事件监听器
             public void mouseClicked(java.awt.event.MouseEvent evt) { // 鼠标点击事件
                 JFrame parentFrame = (JFrame) SwingUtilities.getWindowAncestor(CartPanel.this); // 获取父窗口
-                ProductDetailDialog dialog = new ProductDetailDialog(parentFrame, item.getProduct(), currentUser); // 创建商品详情对话框
-                dialog.setVisible(true); // 显示对话框
+                
+                // 将商品详情压入栈
+                mainController.getWindowStack().push("product_detail_" + item.getProduct().getId());
+                System.out.println("=== 商品详情打开 ===");
+                mainController.printStack();
+                
+                new ProductDetailDialog(parentFrame, item.getProduct(), currentUser, mainController); // 创建商品详情对话框（构造函数中会自动显示）
+                
+                // 对话框关闭后，从栈中移除
+                mainController.getWindowStack().pop();
+                System.out.println("=== 商品详情关闭 ===");
+                mainController.printStack();
             }
         });
 

@@ -14,3 +14,6 @@ CREATE TABLE IF NOT EXISTS user_avatar (
     -- 外键关联users表
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+
+ALTER TABLE users ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+UPDATE users SET created_at = NOW() WHERE created_at IS NULL;

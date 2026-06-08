@@ -1,6 +1,7 @@
 package com.office.shopping.model; // 声明包名
 
 import java.io.Serializable; // 导入Serializable接口
+import java.sql.Timestamp; // 导入Timestamp类
 
 /**
  * 用户模型类
@@ -44,6 +45,16 @@ public class User implements Serializable { // 定义User类，实现Serializabl
     private String phone; // 手机号字段
 
     /**
+     * 用户创建时间
+     */
+    private Timestamp createdAt; // 创建时间字段
+
+    /**
+     * 用户积分
+     */
+    private int points; // 积分字段
+
+    /**
      * 默认构造方法
      */
     public User() { // 默认无参构造方法
@@ -68,6 +79,21 @@ public class User implements Serializable { // 定义User类，实现Serializabl
         this.name = name; // 设置真实姓名
         this.email = email; // 设置邮箱
         this.phone = phone; // 设置手机号
+    }
+
+    /**
+     * 完整构造方法（含创建时间）
+     */
+    public User(int id, String username, String password, String role, String name, String email, String phone,
+            Timestamp createdAt) {
+        this.id = id;
+        this.username = username;
+        this.password = password;
+        this.role = role;
+        this.name = name;
+        this.email = email;
+        this.phone = phone;
+        this.createdAt = createdAt;
     }
 
     /**
@@ -194,5 +220,41 @@ public class User implements Serializable { // 定义User类，实现Serializabl
      */
     public void setPhone(String phone) { // 设置手机号方法
         this.phone = phone; // 设置手机号
+    }
+
+    /**
+     * 获取创建时间
+     * 
+     * @return 创建时间
+     */
+    public Timestamp getCreatedAt() {
+        return createdAt;
+    }
+
+    /**
+     * 设置创建时间
+     * 
+     * @param createdAt 创建时间
+     */
+    public void setCreatedAt(Timestamp createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    /**
+     * 获取用户积分
+     * 
+     * @return 用户积分
+     */
+    public int getPoints() {
+        return points;
+    }
+
+    /**
+     * 设置用户积分
+     * 
+     * @param points 积分
+     */
+    public void setPoints(int points) {
+        this.points = points;
     }
 }

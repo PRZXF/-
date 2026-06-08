@@ -34,7 +34,7 @@ public class Coupon { // 定义Coupon类
     private String type; // 优惠券类型字段
 
     /**
-     * 折扣率（打折券使用，0.8表示8折）
+     * 折扣率（打折券使用，8表示8折）
      */
     private double discount; // 折扣率字段
 
@@ -82,6 +82,11 @@ public class Coupon { // 定义Coupon类
      * 商品ID（为0表示全场优惠券，非0表示商品专属优惠券）
      */
     private int productId; // 商品ID字段
+
+    /**
+     * 每人限领数量（0表示不限，1表示每人限领一张）
+     */
+    private int perUserLimit; // 每人限领数量字段
 
     /**
      * 默认构造方法
@@ -234,6 +239,14 @@ public class Coupon { // 定义Coupon类
 
     public void setProductId(int productId) { // 设置商品ID方法
         this.productId = productId; // 设置商品ID
+    }
+
+    public int getPerUserLimit() { // 获取每人限领数量方法
+        return perUserLimit; // 返回每人限领数量
+    }
+
+    public void setPerUserLimit(int perUserLimit) { // 设置每人限领数量方法
+        this.perUserLimit = perUserLimit; // 设置每人限领数量
     }
 
     /**

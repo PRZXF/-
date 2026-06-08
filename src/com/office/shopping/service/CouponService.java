@@ -25,13 +25,13 @@ public class CouponService { // 定义优惠券服务类
     /**
      * 创建打折券（全场通用）
      *
-     * @param sellerId   卖家ID
-     * @param name       优惠券名称
-     * @param discount   折扣率（0-1之间）
-     * @param minAmount  最低消费金额
-     * @param quantity   发放数量
-     * @param startTime  开始时间
-     * @param endTime    结束时间
+     * @param sellerId  卖家ID
+     * @param name      优惠券名称
+     * @param discount  折扣率（0-1之间）
+     * @param minAmount 最低消费金额
+     * @param quantity  发放数量
+     * @param startTime 开始时间
+     * @param endTime   结束时间
      * @return 优惠券ID，失败返回-1
      */
     public int createDiscountCoupon(int sellerId, String name, double discount,
@@ -43,19 +43,28 @@ public class CouponService { // 定义优惠券服务类
     /**
      * 创建打折券（支持商品专属）
      *
-     * @param sellerId   卖家ID
-     * @param name       优惠券名称
-     * @param discount   折扣率（0-1之间）
-     * @param minAmount  最低消费金额
-     * @param quantity   发放数量
-     * @param startTime  开始时间
-     * @param endTime    结束时间
-     * @param productId  商品ID（0表示全场通用）
+     * @param sellerId  卖家ID
+     * @param name      优惠券名称
+     * @param discount  折扣率（0-1之间）
+     * @param minAmount 最低消费金额
+     * @param quantity  发放数量
+     * @param startTime 开始时间
+     * @param endTime   结束时间
+     * @param productId 商品ID（0表示全场通用）
      * @return 优惠券ID，失败返回-1
      */
     public int createDiscountCoupon(int sellerId, String name, double discount,
             double minAmount, int quantity,
             Date startTime, Date endTime, int productId) { // 创建打折券方法（支持商品专属）
+        return createDiscountCoupon(sellerId, name, discount, minAmount, quantity, startTime, endTime, productId, 0);
+    }
+
+    /**
+     * 创建打折券（支持商品专属和每人限领）
+     */
+    public int createDiscountCoupon(int sellerId, String name, double discount,
+            double minAmount, int quantity,
+            Date startTime, Date endTime, int productId, int perUserLimit) { // 创建打折券方法（支持商品专属和每人限领）
         Coupon coupon = new Coupon(); // 创建优惠券对象
         coupon.setSellerId(sellerId); // 设置卖家ID
         coupon.setName(name); // 设置优惠券名称
@@ -70,6 +79,7 @@ public class CouponService { // 定义优惠券服务类
         coupon.setCreateTime(new Date()); // 设置创建时间为当前时间
         coupon.setEnabled(true); // 设置为启用状态
         coupon.setProductId(productId); // 设置商品ID
+        coupon.setPerUserLimit(perUserLimit); // 设置每人限领数量
 
         return couponDAO.addCoupon(coupon); // 保存优惠券并返回ID
     }
@@ -108,6 +118,15 @@ public class CouponService { // 定义优惠券服务类
     public int createCashCoupon(int sellerId, String name, double cashAmount,
             double minAmount, int quantity,
             Date startTime, Date endTime, int productId) { // 创建现金券方法（支持商品专属）
+        return createCashCoupon(sellerId, name, cashAmount, minAmount, quantity, startTime, endTime, productId, 0);
+    }
+
+    /**
+     * 创建现金券（支持商品专属和每人限领）
+     */
+    public int createCashCoupon(int sellerId, String name, double cashAmount,
+            double minAmount, int quantity,
+            Date startTime, Date endTime, int productId, int perUserLimit) { // 创建现金券方法（支持商品专属和每人限领）
         Coupon coupon = new Coupon(); // 创建优惠券对象
         coupon.setSellerId(sellerId); // 设置卖家ID
         coupon.setName(name); // 设置优惠券名称
@@ -122,6 +141,7 @@ public class CouponService { // 定义优惠券服务类
         coupon.setCreateTime(new Date()); // 设置创建时间为当前时间
         coupon.setEnabled(true); // 设置为启用状态
         coupon.setProductId(productId); // 设置商品ID
+        coupon.setPerUserLimit(perUserLimit); // 设置每人限领数量
 
         return couponDAO.addCoupon(coupon); // 保存优惠券并返回ID
     }
@@ -177,6 +197,16 @@ public class CouponService { // 定义优惠券服务类
     }
 
     /**
+     * 获取商品专属优惠券
+     *
+     * @param productId 商品ID
+     * @return 优惠券列表
+     */
+    public List<Coupon> getProductCoupons(int productId) {
+        return couponDAO.getProductCoupons(productId);
+    }
+
+    /**
      * 使用优惠券（减少剩余数量）
      *
      * @param couponId 优惠券ID
@@ -229,16 +259,6 @@ public class CouponService { // 定义优惠券服务类
      */
     public List<Coupon> getGlobalCouponsBySellerId(int sellerId) { // 获取卖家全场优惠券方法
         return couponDAO.getGlobalCouponsBySellerId(sellerId); // 调用DAO获取全场优惠券
-    }
-
-    /**
-     * 获取商品专属优惠券
-     *
-     * @param productId 商品ID
-     * @return 商品专属优惠券列表
-     */
-    public List<Coupon> getProductCoupons(int productId) { // 获取商品专属优惠券方法
-        return couponDAO.getProductCoupons(productId); // 调用DAO获取商品专属优惠券
     }
 
     /**

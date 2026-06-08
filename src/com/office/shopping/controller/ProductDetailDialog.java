@@ -8,8 +8,10 @@ import com.office.shopping.model.User;
 import com.office.shopping.service.AddressService;
 import com.office.shopping.service.CartService;
 import com.office.shopping.service.CouponService;
+import com.office.shopping.service.FavoriteService;
 import com.office.shopping.service.OrderService;
 import com.office.shopping.service.ProductService;
+import com.office.shopping.service.UserCouponService;
 
 import javax.swing.*;
 import java.awt.*;
@@ -54,6 +56,15 @@ public class ProductDetailDialog extends JDialog {
     /** 优惠券服务，用于管理优惠券 */
     private CouponService couponService = new CouponService();
 
+    /** 用户优惠券服务，用于领取优惠券 */
+    private UserCouponService userCouponService = new UserCouponService();
+
+    /** 收藏服务 */
+    private FavoriteService favoriteService = new FavoriteService();
+
+    /** 收藏按钮 */
+    private JButton favoriteButton;
+
     /**
      * 构造方法
      * <p>
@@ -65,6 +76,21 @@ public class ProductDetailDialog extends JDialog {
      * @param user    当前用户对象
      */
     public ProductDetailDialog(JFrame parent, Product product, User user) {
+        this(parent, product, user, null);
+    }
+
+    /**
+     * 构造方法（带控制器）
+     * <p>
+     * 初始化商品详情对话框，显示商品信息并提供加入购物车功能
+     * </p>
+     * 
+     * @param parent         父窗口对象
+     * @param product        商品对象
+     * @param user           当前用户对象
+     * @param mainController 主控制器
+     */
+    public ProductDetailDialog(JFrame parent, Product product, User user, MainController mainController) {
         // 调用父类构造方法，创建模态对话框，标题为"商品详情"
         super(parent, "商品详情", true);
         this.currentUser = user; // 保存当前用户对象
@@ -243,6 +269,11 @@ public class ProductDetailDialog extends JDialog {
         tablePanel.add(tableScrollPane, BorderLayout.CENTER);
         add(tablePanel, BorderLayout.CENTER);
 
+        // 创建优惠券领取面板（仅买家可见）
+        if (currentUser == null || !"seller".equals(currentUser.getRole())) {
+            createCouponPanel();
+        }
+
         // 创建商品描述面板
         JPanel descPanel = new JPanel(); // 创建描述面板
         descPanel.setLayout(new BorderLayout()); // 设置边框布局
@@ -324,6 +355,27 @@ public class ProductDetailDialog extends JDialog {
                 }
             });
             buttonPanel.add(buyNowButton); // 添加按钮到按钮面板
+
+            // 创建收藏按钮
+            favoriteButton = new JButton(); // 创建收藏按钮
+            updateFavoriteButton(); // 更新按钮状态
+            favoriteButton.setPreferredSize(new Dimension(100, 36)); // 设置按钮大小
+            favoriteButton.addActionListener(e -> { // 添加点击事件监听器
+                if (currentUser == null || currentUser.getId() == 0 || "guest".equals(currentUser.getUsername())) { // 判断是否为访客
+                    JOptionPane.showMessageDialog(this, "请先登录"); // 提示用户登录
+                    return;
+                }
+                boolean isFavorited = favoriteService.isFavorited(currentUser.getId(), product.getId()); // 获取当前收藏状态
+                if (isFavorited) {
+                    favoriteService.removeFavorite(currentUser.getId(), product.getId()); // 取消收藏
+                    JOptionPane.showMessageDialog(this, "已取消收藏"); // 显示提示
+                } else {
+                    favoriteService.addFavorite(currentUser.getId(), product.getId()); // 添加收藏
+                    JOptionPane.showMessageDialog(this, "收藏成功！"); // 显示提示
+                }
+                updateFavoriteButton(); // 更新按钮状态
+            });
+            buttonPanel.add(favoriteButton); // 添加按钮到按钮面板
         }
 
         // 如果是卖家，显示商品管理和优惠券管理按钮
@@ -348,7 +400,137 @@ public class ProductDetailDialog extends JDialog {
 
         add(buttonPanel, BorderLayout.SOUTH); // 将按钮面板添加到对话框南部
 
+        // 设置默认关闭操作
+        setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+
+        // 添加窗口关闭监听器，确保关闭时不会触发任何额外的页面切换逻辑
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent e) {
+                // 直接关闭对话框，不执行任何额外操作
+                dispose();
+            }
+        });
+
         setVisible(true); // 显示对话框
+    }
+
+    /**
+     * 创建优惠券领取面板
+     */
+    private void createCouponPanel() {
+        // 获取商品专属优惠券
+        List<Coupon> coupons = couponService.getProductCoupons(product.getId());
+
+        if (coupons == null || coupons.isEmpty()) {
+            return; // 如果没有优惠券，不显示面板
+        }
+
+        JPanel couponPanel = new JPanel();
+        couponPanel.setLayout(new BorderLayout());
+        couponPanel.setBorder(BorderFactory.createEmptyBorder(10, 20, 10, 20));
+
+        // 添加标题
+        JLabel titleLabel = new JLabel("优惠券");
+        titleLabel.setFont(new Font("微软雅黑", Font.BOLD, 16));
+        titleLabel.setForeground(new Color(220, 53, 69));
+        couponPanel.add(titleLabel, BorderLayout.NORTH);
+
+        // 创建优惠券列表面板
+        JPanel couponListPanel = new JPanel();
+        couponListPanel.setLayout(new BoxLayout(couponListPanel, BoxLayout.Y_AXIS));
+
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
+
+        for (Coupon coupon : coupons) {
+            JPanel couponCard = new JPanel();
+            couponCard.setLayout(new BorderLayout(10, 0));
+            couponCard.setBorder(BorderFactory.createLineBorder(new Color(220, 220, 220)));
+            couponCard.setBackground(Color.WHITE);
+            couponCard.setPreferredSize(new Dimension(750, 60));
+
+            // 左侧金额区域
+            JPanel leftPanel = new JPanel();
+            leftPanel.setLayout(new BorderLayout());
+            leftPanel.setBackground(new Color(220, 53, 69));
+            leftPanel.setPreferredSize(new Dimension(100, 60));
+
+            JLabel amountLabel;
+            if ("discount".equals(coupon.getType())) {
+                amountLabel = new JLabel((int) (coupon.getDiscount() * 10) + "折");
+            } else {
+                amountLabel = new JLabel("¥" + coupon.getCashAmount());
+            }
+            amountLabel.setFont(new Font("微软雅黑", Font.BOLD, 24));
+            amountLabel.setForeground(Color.WHITE);
+            amountLabel.setHorizontalAlignment(SwingConstants.CENTER);
+            leftPanel.add(amountLabel, BorderLayout.CENTER);
+
+            // 右侧信息区域
+            JPanel rightPanel = new JPanel();
+            rightPanel.setLayout(new BorderLayout());
+
+            JPanel infoTopPanel = new JPanel();
+            infoTopPanel.setLayout(new FlowLayout(FlowLayout.LEFT, 10, 0));
+
+            JLabel nameLabel = new JLabel(coupon.getName());
+            nameLabel.setFont(new Font("微软雅黑", Font.BOLD, 14));
+            nameLabel.setForeground(Color.BLACK);
+            infoTopPanel.add(nameLabel);
+
+            JLabel conditionLabel = new JLabel("满" + coupon.getMinAmount() + "元可用");
+            conditionLabel.setFont(new Font("微软雅黑", Font.PLAIN, 12));
+            conditionLabel.setForeground(Color.GRAY);
+            infoTopPanel.add(conditionLabel);
+
+            rightPanel.add(infoTopPanel, BorderLayout.NORTH);
+
+            JLabel dateLabel = new JLabel(
+                    "有效期: " + sdf.format(coupon.getStartTime()) + " - " + sdf.format(coupon.getEndTime()));
+            dateLabel.setFont(new Font("微软雅黑", Font.PLAIN, 12));
+            dateLabel.setForeground(Color.GRAY);
+            rightPanel.add(dateLabel, BorderLayout.CENTER);
+
+            // 领取按钮
+            JButton receiveButton = new JButton("领取");
+            ButtonStyle.setPrimaryStyle(receiveButton);
+            receiveButton.setPreferredSize(new Dimension(80, 30));
+            receiveButton.addActionListener(e -> receiveCoupon(coupon));
+
+            couponCard.add(leftPanel, BorderLayout.WEST);
+            couponCard.add(rightPanel, BorderLayout.CENTER);
+            couponCard.add(receiveButton, BorderLayout.EAST);
+
+            couponListPanel.add(couponCard);
+            couponListPanel.add(Box.createVerticalStrut(10));
+        }
+
+        JScrollPane scrollPane = new JScrollPane(couponListPanel);
+        scrollPane.setBorder(null);
+        scrollPane.setPreferredSize(new Dimension(750, Math.min(coupons.size() * 70 + 20, 200)));
+        couponPanel.add(scrollPane, BorderLayout.CENTER);
+
+        add(couponPanel, BorderLayout.CENTER);
+    }
+
+    /**
+     * 领取优惠券
+     */
+    private void receiveCoupon(Coupon coupon) {
+        if (currentUser == null || currentUser.getId() == 0 || "guest".equals(currentUser.getUsername())) {
+            JOptionPane.showMessageDialog(this, "请先登录");
+            return;
+        }
+
+        boolean success = userCouponService.receiveCoupon(currentUser.getId(), coupon.getId());
+
+        if (success) {
+            JOptionPane.showMessageDialog(this, "领取成功！");
+            // 刷新优惠券面板
+            createCouponPanel();
+        } else {
+            JOptionPane.showMessageDialog(this, "领取失败，可能已领取过该优惠券或优惠券已领完");
+        }
     }
 
     /**
@@ -794,9 +976,9 @@ public class ProductDetailDialog extends JDialog {
             // 折扣率输入框
             gbc.gridx = 0; // 设置列索引为0
             gbc.gridy = 1; // 设置行索引为1
-            contentPanel.add(new JLabel("折扣率(如0.8表示8折):"), gbc); // 添加标签
+            contentPanel.add(new JLabel("折扣率(如8表示8折):"), gbc); // 添加标签
             gbc.gridx = 1; // 设置列索引为1
-            JTextField discountField = new JTextField("0.8", 20); // 创建折扣率输入框，默认值0.8
+            JTextField discountField = new JTextField("8", 20); // 创建折扣率输入框，默认值0.8
             contentPanel.add(discountField, gbc); // 添加文本框
 
             // 最低消费输入框
@@ -848,9 +1030,11 @@ public class ProductDetailDialog extends JDialog {
                     Date startDate = new SimpleDateFormat("yyyy-MM-dd").parse(startField.getText()); // 解析开始日期
                     Date endDate = new SimpleDateFormat("yyyy-MM-dd").parse(endField.getText()); // 解析结束日期
 
+                    // 用户输入8表示8折，需要转换为0.8
+                    double discountRate = discount / 10;
                     // 调用服务创建打折券
                     couponService.createDiscountCoupon(currentUser.getId(), nameField.getText(),
-                            discount, minAmount, quantity, startDate, endDate, product.getId());
+                            discountRate, minAmount, quantity, startDate, endDate, product.getId());
                     JOptionPane.showMessageDialog(addDialog, "商品专属打折券创建成功"); // 显示成功提示
                     addDialog.dispose(); // 关闭对话框
                 } catch (Exception ex) { // 捕获异常
@@ -953,5 +1137,22 @@ public class ProductDetailDialog extends JDialog {
                 addressArray, // 选项数组
                 addressArray[0]); // 默认选中项
         return selected; // 返回用户选择的地址
+    }
+
+    /**
+     * 更新收藏按钮状态
+     */
+    private void updateFavoriteButton() {
+        if (favoriteButton == null) {
+            return;
+        }
+        boolean isFavorited = favoriteService.isFavorited(currentUser.getId(), product.getId());
+        if (isFavorited) {
+            favoriteButton.setText("已收藏");
+            ButtonStyle.setWarningStyle(favoriteButton);
+        } else {
+            favoriteButton.setText("收藏");
+            ButtonStyle.setDefaultStyle(favoriteButton);
+        }
     }
 }
