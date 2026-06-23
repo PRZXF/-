@@ -1,7 +1,7 @@
 package com.office.shopping.dao; // 声明包名
 
 import com.office.shopping.model.CartItem; // 导入购物车项模型类
-import com.office.shopping.util.DBUtil; // 导入数据库工具类
+ // 导入数据库工具类
 
 import java.sql.Connection; // 导入数据库连接类
 import java.sql.PreparedStatement; // 导入预编译语句类

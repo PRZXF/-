@@ -14,6 +14,7 @@ import java.util.List;
 public class BillChartPanel extends JPanel {
     private OrderDAO orderDAO = new OrderDAO();
     private String currentType = "day";
+    private int sellerId = 0; // 商家ID，0表示不限
     private List<String[]> chartData = new ArrayList<>();
 
     private static final Color ACTUAL_PAY_COLOR = new Color(230, 126, 34); // 实付金额-橙色
@@ -29,7 +30,12 @@ public class BillChartPanel extends JPanel {
     private static final int POINT_RADIUS = 5;
 
     public BillChartPanel(String type) {
+        this(type, 0);
+    }
+
+    public BillChartPanel(String type, int sellerId) {
         this.currentType = type;
+        this.sellerId = sellerId;
         loadData();
         setPreferredSize(new Dimension(calculateWidth(), 450));
         setBackground(Color.WHITE);
@@ -52,12 +58,13 @@ public class BillChartPanel extends JPanel {
 
     private void loadData() {
         try {
-            chartData = orderDAO.getBillStatsByDate(currentType);
+            chartData = orderDAO.getBillStatsByDate(currentType, sellerId);
             if (chartData == null) {
                 chartData = new ArrayList<>();
             }
             System.out.println("=== 账单数据加载 ===");
             System.out.println("类型: " + currentType);
+            System.out.println("商家ID: " + (sellerId > 0 ? sellerId : "全部"));
             System.out.println("数据条数: " + chartData.size());
             for (String[] row : chartData) {
                 System.out.println("日期: " + row[0] + ", 实付: " + row[1] + ", 原价: " + row[2] + ", 利润: " + row[3]);

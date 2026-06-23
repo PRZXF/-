@@ -49,6 +49,7 @@ public class SearchHistory {
      * 加载搜索历史记录
      * @return 历史记录列表
      */
+    @SuppressWarnings("unchecked")
     public static List<String> loadHistory() {
         File file = new File(HISTORY_FILE);
         if (!file.exists()) {

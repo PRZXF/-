@@ -3,8 +3,8 @@ package com.office.shopping.controller;
 import com.office.shopping.model.Address;
 import com.office.shopping.model.User;
 import com.office.shopping.service.AddressService;
-import com.office.shopping.util.ButtonStyle;
-import com.office.shopping.util.ChinaProvinces;
+import com.office.shopping.controller.ButtonStyle;
+import com.office.shopping.model.ChinaProvinces;
 
 import javax.swing.*;
 import java.awt.*;

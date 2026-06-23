@@ -30,6 +30,11 @@ public class User implements Serializable { // 定义User类，实现Serializabl
     private String role; // 用户角色字段
 
     /**
+     * 用户状态：unverified（未审核）、reviewing（审核中）、abnormal（有异常）、normal（正常）
+     */
+    private String status; // 用户状态字段
+
+    /**
      * 用户真实姓名
      */
     private String name; // 真实姓名字段
@@ -256,5 +261,23 @@ public class User implements Serializable { // 定义User类，实现Serializabl
      */
     public void setPoints(int points) {
         this.points = points;
+    }
+
+    /**
+     * 获取用户状态
+     * 
+     * @return 用户状态
+     */
+    public String getStatus() {
+        return status;
+    }
+
+    /**
+     * 设置用户状态
+     * 
+     * @param status 用户状态
+     */
+    public void setStatus(String status) {
+        this.status = status;
     }
 }

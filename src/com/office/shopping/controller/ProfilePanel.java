@@ -1,7 +1,8 @@
 package com.office.shopping.controller;
 
-import com.office.shopping.util.ButtonStyle;
-import com.office.shopping.util.ChinaProvinces;
+import com.office.shopping.controller.ButtonStyle;
+import com.office.shopping.model.ChinaProvinces;
+import com.office.shopping.util.ActionLogger;
 import com.office.shopping.dao.UserAvatarDAO;
 import com.office.shopping.model.Address;
 import com.office.shopping.model.User;
@@ -15,6 +16,7 @@ import com.office.shopping.service.UserService;
 import com.office.shopping.service.CouponService;
 import com.office.shopping.service.UserCouponService;
 import com.office.shopping.service.OrderService;
+import com.office.shopping.service.ExceptionRecordService;
 import com.office.shopping.model.Coupon;
 import com.office.shopping.controller.AddressManageDialog;
 
@@ -113,7 +115,13 @@ public class ProfilePanel extends JPanel {
             contentPanel.add(Box.createVerticalStrut(20));
         }
 
-        // 第五行：修改密码（1/3宽度）+ 地址信息（2/3宽度）
+        // 第五行：账单统计图表（仅卖家显示，显示该商家的销售数据）
+        if ("seller".equals(currentUser.getRole())) {
+            contentPanel.add(createSellerBillChartPanel());
+            contentPanel.add(Box.createVerticalStrut(20));
+        }
+
+        // 第六行：修改密码（1/3宽度）+ 地址信息（2/3宽度）
         JPanel middleRowPanel = new JPanel(new GridLayout(1, 2, 20, 0));
         middleRowPanel.setBackground(BG_COLOR);
         middleRowPanel.add(createPasswordPanel());
@@ -241,12 +249,13 @@ public class ProfilePanel extends JPanel {
         gbc.insets = new Insets(6, 0, 6, 10);
         gbc.fill = GridBagConstraints.HORIZONTAL;
 
-        // 店名
+        // 昵称
         gbc.gridx = 0;
         gbc.gridy = 0;
         gbc.weightx = 0;
         gbc.anchor = GridBagConstraints.WEST;
-        JLabel nameLabel = new JLabel("店名");
+
+        JLabel nameLabel = new JLabel("昵称");
         nameLabel.setFont(new Font("微软雅黑", Font.PLAIN, 12));
         nameLabel.setForeground(TEXT_SECONDARY);
         formPanel.add(nameLabel, gbc);
@@ -944,17 +953,38 @@ public class ProfilePanel extends JPanel {
         String email = emailField.getText().trim();
         String phone = phoneField.getText().trim();
 
+        // 验证输入
         if (name.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "请输入店名", "提示", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(this, "请输入姓名", "提示", JOptionPane.WARNING_MESSAGE);
             return;
         }
 
+        // 验证邮箱格式
+        if (!email.isEmpty() && !email.matches("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$")) {
+            JOptionPane.showMessageDialog(this, "请输入有效的邮箱地址", "提示", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        // 验证手机号格式
+        if (!phone.isEmpty() && !phone.matches("^1[3-9]\\d{9}$")) {
+            JOptionPane.showMessageDialog(this, "请输入有效的手机号码", "提示", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        // 更新用户对象
         currentUser.setName(name);
         currentUser.setEmail(email);
         currentUser.setPhone(phone);
 
-        String successMsg = "seller".equals(currentUser.getRole()) ? "门店信息更新成功！" : "个人信息更新成功！";
-        JOptionPane.showMessageDialog(this, successMsg, "提示", JOptionPane.INFORMATION_MESSAGE);
+        // 保存到数据库
+        boolean success = userService.updateUser(currentUser);
+
+        if (success) {
+            String successMsg = "seller".equals(currentUser.getRole()) ? "门店信息更新成功！" : "个人信息更新成功！";
+            JOptionPane.showMessageDialog(this, successMsg, "提示", JOptionPane.INFORMATION_MESSAGE);
+        } else {
+            JOptionPane.showMessageDialog(this, "保存失败，请稍后重试", "错误", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     /**
@@ -1021,7 +1051,172 @@ public class ProfilePanel extends JPanel {
      * 显示设置对话框
      */
     private void showSettingsDialog() {
-        JOptionPane.showMessageDialog(this, "设置功能即将上线", "提示", JOptionPane.INFORMATION_MESSAGE);
+        JDialog dialog = new JDialog((JFrame) SwingUtilities.getWindowAncestor(this), "设置", true);
+        dialog.setSize(500, 550);
+        dialog.setLocationRelativeTo(this);
+        dialog.setLayout(new BorderLayout());
+        dialog.getContentPane().setBackground(new Color(245, 245, 245));
+
+        // 选项卡面板
+        JTabbedPane tabbedPane = new JTabbedPane();
+        tabbedPane.setFont(new Font("微软雅黑", Font.PLAIN, 14));
+
+        // 账户设置面板
+        JPanel accountPanel = new JPanel();
+        accountPanel.setLayout(new BoxLayout(accountPanel, BoxLayout.Y_AXIS));
+        accountPanel.setBackground(Color.WHITE);
+        accountPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+
+        JLabel accountTitle = new JLabel("账户设置");
+        accountTitle.setFont(new Font("微软雅黑", Font.BOLD, 16));
+        accountTitle.setForeground(TEXT_PRIMARY);
+        accountPanel.add(accountTitle);
+        accountPanel.add(Box.createVerticalStrut(20));
+
+        JButton logoutBtn = new JButton("退出登录");
+        logoutBtn.setFont(new Font("微软雅黑", Font.PLAIN, 14));
+        logoutBtn.setBackground(DANGER_COLOR);
+        logoutBtn.setForeground(Color.WHITE);
+        logoutBtn.setBorder(null);
+        logoutBtn.setPreferredSize(new Dimension(120, 35));
+        logoutBtn.addActionListener(e -> {
+            dialog.dispose();
+            mainController.logout();
+        });
+        accountPanel.add(logoutBtn);
+
+        tabbedPane.addTab("账户设置", accountPanel);
+
+        // 申请面板（仅卖家显示）
+        if ("seller".equals(currentUser.getRole())) {
+            JPanel applyPanel = new JPanel();
+            applyPanel.setLayout(new BoxLayout(applyPanel, BoxLayout.Y_AXIS));
+            applyPanel.setBackground(Color.WHITE);
+            applyPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+
+            JLabel applyTitle = new JLabel("申请管理");
+            applyTitle.setFont(new Font("微软雅黑", Font.BOLD, 16));
+            applyTitle.setForeground(TEXT_PRIMARY);
+            applyPanel.add(applyTitle);
+            applyPanel.add(Box.createVerticalStrut(20));
+
+            // 申请类型选择
+            JPanel typePanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+            typePanel.setBackground(Color.WHITE);
+            JLabel typeLabel = new JLabel("申请类型：");
+            typeLabel.setFont(new Font("微软雅黑", Font.PLAIN, 13));
+            typeLabel.setForeground(TEXT_SECONDARY);
+            typePanel.add(typeLabel);
+
+            String[] applyTypes = { "申请审核", "申请解封", "申请升级", "其他申请" };
+            JComboBox<String> typeCombo = new JComboBox<>(applyTypes);
+            typeCombo.setFont(new Font("微软雅黑", Font.PLAIN, 13));
+            typeCombo.setPreferredSize(new Dimension(150, 28));
+            typePanel.add(typeCombo);
+            applyPanel.add(typePanel);
+            applyPanel.add(Box.createVerticalStrut(15));
+
+            // 申请原因
+            JPanel reasonPanel = new JPanel(new BorderLayout());
+            reasonPanel.setBackground(Color.WHITE);
+            JLabel reasonLabel = new JLabel("申请原因：");
+            reasonLabel.setFont(new Font("微软雅黑", Font.PLAIN, 13));
+            reasonLabel.setForeground(TEXT_SECONDARY);
+            reasonPanel.add(reasonLabel, BorderLayout.NORTH);
+
+            JTextField reasonField = new JTextField();
+            reasonField.setFont(new Font("微软雅黑", Font.PLAIN, 13));
+            reasonField.setBorder(BorderFactory.createLineBorder(BORDER_COLOR));
+            reasonField.setPreferredSize(new Dimension(0, 32));
+            reasonPanel.add(reasonField, BorderLayout.CENTER);
+            applyPanel.add(reasonPanel);
+            applyPanel.add(Box.createVerticalStrut(15));
+
+            // 相关图片
+            JPanel imagePanel = new JPanel(new BorderLayout());
+            imagePanel.setBackground(Color.WHITE);
+            JLabel imageLabel = new JLabel("相关图片：");
+            imageLabel.setFont(new Font("微软雅黑", Font.PLAIN, 13));
+            imageLabel.setForeground(TEXT_SECONDARY);
+            imagePanel.add(imageLabel, BorderLayout.NORTH);
+
+            JPanel imageBtnPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+            imageBtnPanel.setBackground(Color.WHITE);
+            JButton uploadImageBtn = new JButton("上传图片");
+            uploadImageBtn.setFont(new Font("微软雅黑", Font.PLAIN, 12));
+            uploadImageBtn.setBackground(PRIMARY_COLOR);
+            uploadImageBtn.setForeground(Color.WHITE);
+            uploadImageBtn.setBorder(null);
+            uploadImageBtn.setPreferredSize(new Dimension(80, 26));
+            imageBtnPanel.add(uploadImageBtn);
+            imageBtnPanel.add(new JLabel("（支持JPG、PNG格式）"));
+            imagePanel.add(imageBtnPanel, BorderLayout.CENTER);
+            applyPanel.add(imagePanel);
+            applyPanel.add(Box.createVerticalStrut(15));
+
+            // 补充说明
+            JPanel descPanel = new JPanel(new BorderLayout());
+            descPanel.setBackground(Color.WHITE);
+            JLabel descLabel = new JLabel("补充说明：");
+            descLabel.setFont(new Font("微软雅黑", Font.PLAIN, 13));
+            descLabel.setForeground(TEXT_SECONDARY);
+            descPanel.add(descLabel, BorderLayout.NORTH);
+
+            JTextArea descArea = new JTextArea();
+            descArea.setFont(new Font("微软雅黑", Font.PLAIN, 13));
+            descArea.setBorder(BorderFactory.createLineBorder(BORDER_COLOR));
+            descArea.setLineWrap(true);
+            descArea.setRows(5);
+            descArea.setPreferredSize(new Dimension(0, 100));
+            JScrollPane descScroll = new JScrollPane(descArea);
+            descScroll.setBorder(null);
+            descPanel.add(descScroll, BorderLayout.CENTER);
+            applyPanel.add(descPanel);
+            applyPanel.add(Box.createVerticalStrut(20));
+
+            // 提交按钮
+            JButton submitBtn = new JButton("提交申请");
+            submitBtn.setFont(new Font("微软雅黑", Font.BOLD, 14));
+            submitBtn.setBackground(SUCCESS_COLOR);
+            submitBtn.setForeground(Color.WHITE);
+            submitBtn.setBorder(null);
+            submitBtn.setPreferredSize(new Dimension(120, 35));
+            submitBtn.addActionListener(e -> {
+                String applyType = (String) typeCombo.getSelectedItem();
+                String reason = reasonField.getText().trim();
+                String desc = descArea.getText().trim();
+
+                if (reason.isEmpty()) {
+                    JOptionPane.showMessageDialog(dialog, "请填写申请原因", "提示", JOptionPane.WARNING_MESSAGE);
+                    return;
+                }
+
+                // 将申请记录保存到异常表
+                ExceptionRecordService exceptionService = new ExceptionRecordService();
+                String fullReason = "申请类型：" + applyType + "\n申请原因：" + reason + "\n补充说明：" + desc;
+                boolean success = exceptionService.createExceptionRecord(applyType, null, null, currentUser.getId(),
+                        null, fullReason);
+
+                if (success) {
+                    // 记录申请日志
+                    String afterData = String.format("申请类型:%s,申请原因:%s,补充说明:%s", applyType, reason, desc);
+                    ActionLogger.logButtonAction(currentUser, "提交申请", true, "无", afterData);
+
+                    JOptionPane.showMessageDialog(dialog, "申请提交成功！管理员将在24小时内处理您的申请。", "提示",
+                            JOptionPane.INFORMATION_MESSAGE);
+                    dialog.dispose();
+                } else {
+                    JOptionPane.showMessageDialog(dialog, "申请提交失败，请重试", "提示",
+                            JOptionPane.ERROR_MESSAGE);
+                }
+            });
+            applyPanel.add(submitBtn);
+
+            tabbedPane.addTab("申请管理", applyPanel);
+        }
+
+        dialog.add(tabbedPane, BorderLayout.CENTER);
+        dialog.setVisible(true);
     }
 
     /**
@@ -1351,26 +1546,49 @@ public class ProfilePanel extends JPanel {
         title.setForeground(TEXT_PRIMARY);
         titlePanel.add(title, BorderLayout.WEST);
 
-        JButton viewAllBtn = new JButton("查看全部");
-        viewAllBtn.setFont(new Font("微软雅黑", Font.PLAIN, 12));
-        viewAllBtn.setBackground(PRIMARY_COLOR);
-        viewAllBtn.setForeground(Color.WHITE);
-        viewAllBtn.setBorder(null);
-        viewAllBtn.setPreferredSize(new Dimension(80, 25));
-        viewAllBtn.addActionListener(e -> showMyFavoritesDialog());
-        titlePanel.add(viewAllBtn, BorderLayout.EAST);
+        // 两个按钮：我收藏的商品 和 我收藏的店铺
+        JPanel btnPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        btnPanel.setBackground(CARD_BG);
 
+        JButton productBtn = new JButton("我收藏的商品");
+        productBtn.setFont(new Font("微软雅黑", Font.PLAIN, 12));
+        productBtn.setBackground(PRIMARY_COLOR);
+        productBtn.setForeground(Color.WHITE);
+        productBtn.setBorder(null);
+        productBtn.setPreferredSize(new Dimension(100, 25));
+        productBtn.addActionListener(e -> showMyFavoritesDialog("product"));
+        btnPanel.add(productBtn);
+
+        JButton shopBtn = new JButton("我收藏的店铺");
+        shopBtn.setFont(new Font("微软雅黑", Font.PLAIN, 12));
+        shopBtn.setBackground(new Color(126, 87, 194)); // 紫色
+        shopBtn.setForeground(Color.WHITE);
+        shopBtn.setBorder(null);
+        shopBtn.setPreferredSize(new Dimension(100, 25));
+        shopBtn.addActionListener(e -> showMyFavoritesDialog("shop"));
+        btnPanel.add(shopBtn);
+
+        titlePanel.add(btnPanel, BorderLayout.EAST);
         panel.add(titlePanel, BorderLayout.NORTH);
 
-        // 收藏数量信息
-        int favoriteCount = favoriteService.getUserFavoriteCount(currentUser.getId());
-        JPanel infoPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        // 收藏数量信息 - 显示商品收藏和店铺收藏数量
+        int productCount = favoriteService.getUserProductFavoriteCount(currentUser.getId());
+        int shopCount = favoriteService.getUserShopFavoriteCount(currentUser.getId());
+
+        JPanel infoPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 20, 0));
         infoPanel.setBackground(CARD_BG);
         infoPanel.setBorder(BorderFactory.createEmptyBorder(0, 15, 10, 15));
-        JLabel countLabel = new JLabel("共收藏了 " + favoriteCount + " 件商品");
-        countLabel.setFont(new Font("微软雅黑", Font.PLAIN, 13));
-        countLabel.setForeground(TEXT_SECONDARY);
-        infoPanel.add(countLabel);
+
+        JLabel productLabel = new JLabel("商品收藏: " + productCount + " 件");
+        productLabel.setFont(new Font("微软雅黑", Font.PLAIN, 13));
+        productLabel.setForeground(TEXT_SECONDARY);
+        infoPanel.add(productLabel);
+
+        JLabel shopLabel = new JLabel("店铺收藏: " + shopCount + " 家");
+        shopLabel.setFont(new Font("微软雅黑", Font.PLAIN, 13));
+        shopLabel.setForeground(TEXT_SECONDARY);
+        infoPanel.add(shopLabel);
+
         panel.add(infoPanel, BorderLayout.CENTER);
 
         return panel;
@@ -1381,6 +1599,17 @@ public class ProfilePanel extends JPanel {
      */
     private void showMyFavoritesDialog() {
         MyFavoritesDialog dialog = new MyFavoritesDialog((JFrame) SwingUtilities.getWindowAncestor(this), currentUser);
+        dialog.setVisible(true);
+    }
+
+    /**
+     * 显示我的收藏对话框（支持筛选类型）
+     * 
+     * @param type 收藏类型：product（商品收藏）、shop（店铺收藏）、null（全部）
+     */
+    private void showMyFavoritesDialog(String type) {
+        MyFavoritesDialog dialog = new MyFavoritesDialog((JFrame) SwingUtilities.getWindowAncestor(this), currentUser,
+                type);
         dialog.setVisible(true);
     }
 
@@ -1402,6 +1631,17 @@ public class ProfilePanel extends JPanel {
         title.setFont(new Font("微软雅黑", Font.BOLD, 14));
         title.setForeground(TEXT_PRIMARY);
         titlePanel.add(title, BorderLayout.WEST);
+
+        // 积分商城按钮
+        JButton mallBtn = new JButton("积分商城");
+        mallBtn.setFont(new Font("微软雅黑", Font.PLAIN, 12));
+        mallBtn.setBackground(new Color(255, 193, 7));
+        mallBtn.setForeground(new Color(139, 90, 43));
+        mallBtn.setBorder(null);
+        mallBtn.setPreferredSize(new Dimension(70, 25));
+        mallBtn.addActionListener(e -> showPointMallDialog());
+        titlePanel.add(mallBtn, BorderLayout.EAST);
+
         panel.add(titlePanel, BorderLayout.NORTH);
 
         // 内容区域：积分 + 银行卡
@@ -1415,7 +1655,7 @@ public class ProfilePanel extends JPanel {
         pointsCard.setLayout(new BorderLayout());
         pointsCard.setBackground(new Color(245, 247, 250));
         pointsCard.setBorder(BorderFactory.createEmptyBorder(15, 20, 15, 20));
-        pointsCard.setPreferredSize(new Dimension(200, 80));
+        pointsCard.setPreferredSize(new Dimension(200, 100));
 
         JLabel pointsLabel = new JLabel("我的积分");
         pointsLabel.setFont(new Font("微软雅黑", Font.PLAIN, 13));
@@ -1440,7 +1680,7 @@ public class ProfilePanel extends JPanel {
         bankCard.setLayout(new BorderLayout());
         bankCard.setBackground(new Color(245, 247, 250));
         bankCard.setBorder(BorderFactory.createEmptyBorder(15, 20, 15, 20));
-        bankCard.setPreferredSize(new Dimension(200, 80));
+        bankCard.setPreferredSize(new Dimension(200, 100));
 
         JLabel bankLabel = new JLabel("绑定银行卡");
         bankLabel.setFont(new Font("微软雅黑", Font.PLAIN, 13));
@@ -1464,6 +1704,14 @@ public class ProfilePanel extends JPanel {
         panel.add(contentPanel, BorderLayout.CENTER);
 
         return panel;
+    }
+
+    /**
+     * 显示积分商城对话框
+     */
+    private void showPointMallDialog() {
+        PointMallDialog dialog = new PointMallDialog((JFrame) SwingUtilities.getWindowAncestor(this), currentUser);
+        dialog.setVisible(true);
     }
 
     /**
@@ -1785,5 +2033,150 @@ public class ProfilePanel extends JPanel {
                 colorIndex++;
             }
         }
+    }
+
+    /**
+     * 创建卖家账单统计图表面板
+     */
+    private JPanel createSellerBillChartPanel() {
+        JPanel panel = new JPanel();
+        panel.setLayout(new BorderLayout());
+        panel.setBackground(CARD_BG);
+        panel.setBorder(BorderFactory.createTitledBorder(
+                BorderFactory.createLineBorder(BORDER_COLOR),
+                "销售统计"));
+        panel.setPreferredSize(new Dimension(0, 480));
+
+        // 时间粒度选择标签
+        JLabel typeLabel = new JLabel("时间粒度:");
+        typeLabel.setFont(new Font("微软雅黑", Font.PLAIN, 13));
+        typeLabel.setBorder(BorderFactory.createEmptyBorder(10, 10, 5, 5));
+
+        // 账单滑动导航栏动画状态
+        final double[] billTabCurrentX = { 140.0 }; // 使用数组以便在匿名内部类中访问
+        final double[] billTabTargetX = { 140.0 };
+        final Timer[] billTabAnimator = { null };
+        final int[] billSelectedTab = { 2 };
+        final int billTabWidth = 70;
+
+        // 创建账单图表（传入当前商家的sellerId）
+        final BillChartPanel[] billChartPanelRef = { new BillChartPanel("day", currentUser.getId()) };
+
+        // 创建时间粒度滑动导航栏
+        JPanel billTabBar = new JPanel() {
+            private final Color selectedColor = new Color(230, 126, 34);
+            private final Color unselectedColor = new Color(200, 200, 200);
+            private final Color textUnselectedColor = new Color(120, 120, 120);
+
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2d = (Graphics2D) g;
+                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+                int width = getWidth();
+                int height = getHeight();
+                int tabWidth = width / 3;
+                int tabHeight = height - 6;
+                int tabY = 3;
+                String[] labels = { "年", "月", "日" };
+
+                // 绘制灰色背景
+                g2d.setColor(unselectedColor);
+                for (int i = 0; i < 3; i++) {
+                    int x = i * tabWidth;
+                    g2d.fillRoundRect(x + 2, tabY, tabWidth - 4, tabHeight, 8, 8);
+                }
+
+                // 绘制选中背景滑块
+                g2d.setColor(selectedColor);
+                g2d.fillRoundRect((int) billTabCurrentX[0] + 2, tabY, tabWidth - 4, tabHeight, 8, 8);
+
+                // 绘制文字
+                for (int i = 0; i < 3; i++) {
+                    int x = i * tabWidth;
+                    g2d.setFont(new Font("微软雅黑", Font.BOLD, 14));
+                    String text = labels[i];
+                    int textWidth = g2d.getFontMetrics().stringWidth(text);
+                    int textX = x + (tabWidth - textWidth) / 2;
+                    int textY = height / 2 + 5;
+
+                    boolean isSelected = Math.abs(x - billTabCurrentX[0]) < tabWidth / 2;
+                    g2d.setColor(isSelected ? Color.WHITE : textUnselectedColor);
+                    g2d.drawString(text, textX, textY);
+                }
+            }
+        };
+
+        billTabBar.setPreferredSize(new Dimension(210, 36));
+        billTabBar.setOpaque(false);
+
+        billTabBar.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                int clickX = e.getX();
+                int newIndex = clickX / billTabWidth;
+                if (newIndex < 0)
+                    newIndex = 0;
+                if (newIndex > 2)
+                    newIndex = 2;
+
+                if (newIndex != billSelectedTab[0]) {
+                    billSelectedTab[0] = newIndex;
+                    billTabTargetX[0] = newIndex * billTabWidth;
+                    if (billTabAnimator[0] != null && billTabAnimator[0].isRunning()) {
+                        billTabAnimator[0].stop();
+                    }
+                    billTabAnimator[0] = new Timer(16, ev -> {
+                        billTabCurrentX[0] += (billTabTargetX[0] - billTabCurrentX[0]) * 0.2;
+                        if (Math.abs(billTabTargetX[0] - billTabCurrentX[0]) < 1) {
+                            billTabCurrentX[0] = billTabTargetX[0];
+                            ((Timer) ev.getSource()).stop();
+                        }
+                        billTabBar.repaint();
+                    });
+                    billTabAnimator[0].start();
+                    billTabBar.repaint();
+
+                    String type;
+                    switch (newIndex) {
+                        case 0:
+                            type = "year";
+                            break;
+                        case 1:
+                            type = "month";
+                            break;
+                        default:
+                            type = "day";
+                    }
+                    billChartPanelRef[0].updateChart(type);
+                }
+            }
+        });
+
+        // 顶部面板：标签选择栏
+        JPanel topPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 5));
+        topPanel.setBackground(CARD_BG);
+        topPanel.add(typeLabel);
+        topPanel.add(billTabBar);
+
+        // 图表面板包装
+        JPanel chartWrapper = new JPanel(new BorderLayout());
+        chartWrapper.setBackground(Color.WHITE);
+
+        // 账单滚动面板
+        JScrollPane billChartScrollPane = new JScrollPane(billChartPanelRef[0]);
+        billChartScrollPane.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        billChartScrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_NEVER);
+        billChartScrollPane.getHorizontalScrollBar().setUnitIncrement(30);
+        billChartScrollPane.setPreferredSize(new Dimension(0, 400));
+
+        chartWrapper.add(billChartScrollPane, BorderLayout.CENTER);
+
+        // 添加组件到面板
+        panel.add(topPanel, BorderLayout.NORTH);
+        panel.add(chartWrapper, BorderLayout.CENTER);
+
+        return panel;
     }
 }

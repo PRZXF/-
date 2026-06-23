@@ -3,6 +3,7 @@ package com.office.shopping.controller;
 import com.office.shopping.model.User;
 import com.office.shopping.service.UserService;
 import com.office.shopping.util.LocalStorage;
+import com.office.shopping.util.ActionLogger;
 
 import javax.swing.*;
 import java.awt.*;
@@ -250,7 +251,10 @@ public class LoginPanel extends JPanel {
 
             User user = userService.login(username, password);
             if (user != null) {
-                // 保存登录信息到本地
+                // 记录登录日志
+                ActionLogger.logLogin(user);
+
+                // 立即保存登录信息到本地
                 LocalStorage.saveUserLogin(user);
                 mainController.loginSuccess(user);
             } else {

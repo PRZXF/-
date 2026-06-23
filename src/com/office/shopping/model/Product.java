@@ -51,7 +51,7 @@ public class Product { // 定义Product类
     private String image; // 商品图片路径字段
 
     /**
-     * 商品状态：on_shelf（上架）、off_shelf（下架）
+     * 商品状态：预售、上架、下架、缺货、禁止售卖
      */
     private String status; // 商品状态字段
 
@@ -175,6 +175,60 @@ public class Product { // 定义Product类
      * @return true表示上架，false表示下架
      */
     public boolean isOnShelf() { // 判断是否上架方法
-        return "on_shelf".equals(status); // 返回是否上架
+        return "上架".equals(status); // 返回是否上架
+    }
+
+    /**
+     * 判断商品是否预售
+     * 
+     * @return true表示预售，false表示非预售
+     */
+    public boolean isPreSale() { // 判断是否预售方法
+        return "预售".equals(status); // 返回是否预售
+    }
+
+    /**
+     * 判断商品是否缺货
+     * 
+     * @return true表示缺货，false表示不缺货
+     */
+    public boolean isOutOfStock() { // 判断是否缺货方法
+        return "缺货".equals(status); // 返回是否缺货
+    }
+
+    /**
+     * 判断商品是否未审核
+     * 
+     * @return true表示未审核，false表示已审核
+     */
+    public boolean isUnreviewed() { // 判断是否未审核方法
+        return "未审核".equals(status); // 返回是否未审核
+    }
+
+    /**
+     * 判断商品是否审核中
+     * 
+     * @return true表示审核中，false表示非审核中
+     */
+    public boolean isUnderReview() { // 判断是否审核中方法
+        return "审核中".equals(status); // 返回是否审核中
+    }
+
+    /**
+     * 判断商品是否被禁止售卖
+     * 
+     * @return true表示禁止售卖，false表示允许售卖
+     */
+    public boolean isForbidden() { // 判断是否禁止售卖方法
+        return "禁止售卖".equals(status); // 返回是否禁止售卖
+    }
+
+    /**
+     * 判断商品是否对买家可见（预售、上架、缺货）
+     * 
+     * @return true表示对买家可见，false表示不可见
+     */
+    public boolean isVisibleToBuyer() { // 判断是否对买家可见方法
+        return "预售".equals(status) || "上架".equals(status) || "缺货".equals(status); // 返回是否对买家可见（未审核和审核中的商品对买家不可见）
     }
 }

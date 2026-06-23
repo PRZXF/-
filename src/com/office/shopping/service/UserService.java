@@ -46,9 +46,10 @@ public class UserService { // 定义用户服务类
      * 用户注册
      * 
      * @param user 用户对象，包含注册信息
+     * @return 新注册用户的ID
      */
-    public void register(User user) { // 用户注册方法
-        userDAO.addUser(user); // 调用DAO添加用户
+    public int register(User user) { // 用户注册方法
+        return userDAO.addUser(user); // 调用DAO添加用户并返回ID
     }
 
     /**
@@ -73,5 +74,15 @@ public class UserService { // 定义用户服务类
      */
     public int[] getUserCountStats() {
         return userDAO.getUserCountStats();
+    }
+
+    /**
+     * 更新用户信息
+     * 
+     * @param user 用户对象，包含要更新的信息
+     * @return 是否更新成功
+     */
+    public boolean updateUser(User user) {
+        return userDAO.updateUser(user);
     }
 }

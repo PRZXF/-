@@ -5,7 +5,7 @@ import com.office.shopping.model.User;
 import com.office.shopping.model.UserCoupon;
 import com.office.shopping.service.CouponService;
 import com.office.shopping.service.UserCouponService;
-import com.office.shopping.util.ButtonStyle;
+import com.office.shopping.controller.ButtonStyle;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;

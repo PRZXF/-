@@ -1,7 +1,7 @@
 package com.office.shopping.dao;
 
 import com.office.shopping.model.UserAvatar;
-import com.office.shopping.util.DBUtil;
+
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;

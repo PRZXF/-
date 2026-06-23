@@ -1,13 +1,15 @@
 package com.office.shopping.controller; // 声明包名
 
-import com.office.shopping.util.ButtonStyle; // 导入按钮样式工具类
-import com.office.shopping.util.ChinaProvinces; // 导入中国省份工具类
+import com.office.shopping.controller.ButtonStyle; // 导入按钮样式工具类
+import com.office.shopping.model.ChinaProvinces; // 导入中国省份工具类
 import com.office.shopping.model.Address; // 导入地址模型类
 import com.office.shopping.model.Order; // 导入订单模型类
 import com.office.shopping.model.OrderItem; // 导入订单项模型类
+import com.office.shopping.model.Review; // 导入评论模型类
 import com.office.shopping.model.User; // 导入用户模型类
 import com.office.shopping.service.AddressService; // 导入地址服务类
 import com.office.shopping.service.OrderService; // 导入订单服务类
+import com.office.shopping.service.ReviewService; // 导入评论服务类
 
 import javax.swing.*; // 导入Swing组件包
 import java.awt.*; // 导入AWT组件包
@@ -33,6 +35,7 @@ public class OrdersPanel extends JPanel { // 定义订单面板类
     private MainController mainController; // 主控制器对象
     private OrderService orderService = new OrderService(); // 订单服务对象
     private AddressService addressService = new AddressService(); // 地址服务对象
+    private ReviewService reviewService = new ReviewService(); // 评论服务对象
     private JTable orderTable; // 订单表格（卖家视图）
     private JScrollPane scrollPane; // 滚动面板
     private JPanel cardPanel; // 卡片面板（买家视图）
@@ -62,7 +65,7 @@ public class OrdersPanel extends JPanel { // 定义订单面板类
             topPanel.add(new JLabel("状态筛选:")); // 添加状态筛选标签
 
             // 使用中文显示状态
-            String[] statuses = { "全部", "待支付", "待发货", "待收货", "待评价", "已完成", "售后" }; // 状态选项数组
+            String[] statuses = { "全部", "待支付", "待发货", "待收货", "已送达", "待评价", "已完成", "售后" }; // 状态选项数组
             statusFilter = new JComboBox<>(statuses); // 创建状态筛选下拉框
             ButtonStyle.setComboBoxStyle(statusFilter); // 设置下拉框样式
             topPanel.add(statusFilter); // 添加到顶部面板
@@ -274,6 +277,20 @@ public class OrdersPanel extends JPanel { // 定义订单面板类
         List<JButton> buttons = new ArrayList<>(); // 按钮列表
         String status = order.getStatus(); // 获取订单状态
 
+        // 如果订单已被冻结，显示灰色提示按钮，点击时弹出提示
+        if ("已冻结".equals(status)) {
+            JButton frozenButton = new JButton("订单已冻结");
+            frozenButton.setBackground(new Color(180, 180, 180));
+            frozenButton.setForeground(Color.WHITE);
+            frozenButton.setBorderPainted(false);
+            ButtonStyle.setSmallButton(frozenButton);
+            frozenButton.addActionListener(e -> {
+                JOptionPane.showMessageDialog(this, "订单已被冻结，无法进行操作", "提示", JOptionPane.INFORMATION_MESSAGE);
+            });
+            buttons.add(frozenButton);
+            return buttons;
+        }
+
         switch (status) { // 根据状态判断
             case "待支付": // 待支付状态
                 JButton payButton = new JButton("去支付"); // 创建支付按钮
@@ -296,7 +313,7 @@ public class OrdersPanel extends JPanel { // 定义订单面板类
                 ButtonStyle.setSmallButton(changeAddrButton); // 设置小尺寸
                 buttons.add(changeAddrButton); // 添加到按钮列表
                 break;
-            case "待收货": // 待收货状态
+            case "已送达": // 已送达状态
                 JButton receiveButton = new JButton("确认收货"); // 创建确认收货按钮
                 receiveButton.addActionListener(e -> handleConfirmReceive(order)); // 添加点击事件
                 ButtonStyle.setSuccessStyle(receiveButton); // 设置成功样式
@@ -354,6 +371,12 @@ public class OrdersPanel extends JPanel { // 定义订单面板类
      * 处理支付操作
      */
     private void handlePay(Order order) { // 处理支付操作方法
+        // 检查订单是否已冻结
+        if ("已冻结".equals(order.getStatus())) {
+            JOptionPane.showMessageDialog(this, "订单已被冻结，无法进行操作", "提示", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+
         // 检查是否为访客模式
         if (currentUser.getId() == 0 || "guest".equals(currentUser.getUsername())) {
             JOptionPane.showMessageDialog(this, "请先登录", "提示", JOptionPane.INFORMATION_MESSAGE);
@@ -378,6 +401,12 @@ public class OrdersPanel extends JPanel { // 定义订单面板类
      * 处理催发货操作
      */
     private void handleRemindShip(Order order) { // 处理催发货操作方法
+        // 检查订单是否已冻结
+        if ("已冻结".equals(order.getStatus())) {
+            JOptionPane.showMessageDialog(this, "订单已被冻结，无法进行操作", "提示", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+
         JOptionPane.showMessageDialog(this, "已向卖家发送催发货提醒，卖家会尽快处理您的订单"); // 显示提示信息
     }
 
@@ -385,6 +414,12 @@ public class OrdersPanel extends JPanel { // 定义订单面板类
      * 处理修改收货地址操作
      */
     private void handleChangeAddress(Order order) { // 处理修改收货地址操作方法
+        // 检查订单是否已冻结
+        if ("已冻结".equals(order.getStatus())) {
+            JOptionPane.showMessageDialog(this, "订单已被冻结，无法进行操作", "提示", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+
         // 显示地址管理对话框（合并选择、新增和编辑功能）
         JFrame parentFrame = (JFrame) SwingUtilities.getWindowAncestor(this); // 获取父窗口
         AddressManageDialog dialog = new AddressManageDialog(parentFrame, currentUser); // 创建地址管理对话框
@@ -409,6 +444,12 @@ public class OrdersPanel extends JPanel { // 定义订单面板类
      * 处理确认收货操作
      */
     private void handleConfirmReceive(Order order) { // 处理确认收货操作方法
+        // 检查订单是否已冻结
+        if ("已冻结".equals(order.getStatus())) {
+            JOptionPane.showMessageDialog(this, "订单已被冻结，无法进行操作", "提示", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+
         int result = JOptionPane.showConfirmDialog(this, // 显示确认对话框
                 "确认已收到订单 " + order.getId() + " 的商品吗？", // 提示信息
                 "确认收货", // 标题
@@ -426,6 +467,12 @@ public class OrdersPanel extends JPanel { // 定义订单面板类
      * 处理申请售后操作
      */
     private void handleAfterSales(Order order) { // 处理申请售后操作方法
+        // 检查订单是否已冻结
+        if ("已冻结".equals(order.getStatus())) {
+            JOptionPane.showMessageDialog(this, "订单已被冻结，无法进行操作", "提示", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+
         String reason = JOptionPane.showInputDialog(this, "请输入售后原因："); // 获取售后原因
         if (reason != null && !reason.trim().isEmpty()) { // 判断原因不为空
             // 更新订单状态为售后
@@ -439,6 +486,12 @@ public class OrdersPanel extends JPanel { // 定义订单面板类
      * 处理评价操作
      */
     private void handleReview(Order order) { // 处理评价操作方法
+        // 检查订单是否已冻结
+        if ("已冻结".equals(order.getStatus())) {
+            JOptionPane.showMessageDialog(this, "订单已被冻结，无法进行操作", "提示", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+
         // 创建评价对话框
         JDialog reviewDialog = new JDialog(); // 创建评价对话框
         reviewDialog.setTitle("评价订单 " + order.getId()); // 设置标题
@@ -500,8 +553,29 @@ public class OrdersPanel extends JPanel { // 定义订单面板类
                 return; // 返回
             }
 
-            // 保存评价（模拟实现）
-            System.out.println("订单 " + order.getId() + " 评价: " + rating + "星 - " + reviewContent); // 打印评价信息
+            // 保存评价到数据库
+            // 为订单中的每个商品创建评论
+            if (order.getItems() != null && !order.getItems().isEmpty()) {
+                // 获取本机IP地址
+                String ipAddress = "localhost";
+                try {
+                    ipAddress = java.net.InetAddress.getLocalHost().getHostAddress();
+                } catch (Exception ex) {
+                    ex.printStackTrace();
+                }
+
+                for (OrderItem item : order.getItems()) {
+                    Review review = new Review();
+                    review.setProductId(item.getProduct().getId());
+                    review.setUserId(currentUser.getId());
+                    review.setOrderId(order.getId());
+                    review.setRating(rating);
+                    review.setContent(reviewContent);
+                    review.setUsername(currentUser.getUsername()); // 设置用户名
+                    review.setIp(ipAddress); // 设置IP地址
+                    reviewService.addReview(review);
+                }
+            }
 
             // 更新订单状态为已完成
             orderService.updateOrderStatus(order.getId(), "已完成"); // 更新订单状态
@@ -707,6 +781,25 @@ public class OrdersPanel extends JPanel { // 定义订单面板类
 
         String status = order.getStatus(); // 获取订单状态
 
+        // 如果订单已被冻结，显示提示按钮
+        if ("已冻结".equals(status)) {
+            JButton frozenButton = new JButton("订单已冻结");
+            frozenButton.setBackground(new Color(180, 180, 180));
+            frozenButton.setForeground(Color.WHITE);
+            frozenButton.setBorderPainted(false);
+            frozenButton.setEnabled(false);
+            buttonPanel.add(frozenButton);
+            dialog.add(buttonPanel, BorderLayout.SOUTH);
+
+            JButton closeButton = new JButton("关闭"); // 创建关闭按钮
+            ButtonStyle.setDefaultStyle(closeButton); // 设置默认样式
+            closeButton.addActionListener(e -> dialog.dispose()); // 添加点击事件
+            buttonPanel.add(closeButton); // 添加按钮
+
+            dialog.setVisible(true); // 显示对话框
+            return;
+        }
+
         // 待发货状态
         if ("待发货".equals(status)) { // 判断待发货状态
             JButton shipButton = new JButton("确认发货"); // 创建确认发货按钮
@@ -721,12 +814,24 @@ public class OrdersPanel extends JPanel { // 定义订单面板类
             JButton confirmButton = new JButton("确认已送达"); // 创建确认已送达按钮
             ButtonStyle.setDefaultStyle(confirmButton); // 设置默认样式
             confirmButton.addActionListener(e -> { // 添加点击事件
-                orderService.updateOrderStatus(finalOrder.getId(), "待评价"); // 更新订单状态
-                JOptionPane.showMessageDialog(this, "订单已更新为待评价状态"); // 显示成功信息
+                orderService.updateOrderStatus(finalOrder.getId(), "已送达"); // 更新订单状态为已送达
+                JOptionPane.showMessageDialog(this, "订单已更新为已送达状态"); // 显示成功信息
                 dialog.dispose(); // 关闭对话框
                 refreshOrders(); // 刷新订单列表
             });
             buttonPanel.add(confirmButton); // 添加按钮
+        }
+        // 已送达状态
+        else if ("已送达".equals(status)) { // 判断已送达状态
+            JButton completeButton = new JButton("完成订单"); // 创建完成订单按钮
+            ButtonStyle.setSuccessStyle(completeButton); // 设置成功样式
+            completeButton.addActionListener(e -> { // 添加点击事件
+                orderService.updateOrderStatus(finalOrder.getId(), "已完成"); // 更新订单状态
+                JOptionPane.showMessageDialog(this, "订单已完成"); // 显示成功信息
+                dialog.dispose(); // 关闭对话框
+                refreshOrders(); // 刷新订单列表
+            });
+            buttonPanel.add(completeButton); // 添加按钮
         }
         // 待评价状态
         else if ("待评价".equals(status)) { // 判断待评价状态
@@ -808,6 +913,12 @@ public class OrdersPanel extends JPanel { // 定义订单面板类
      * 处理订单发货操作
      */
     private void handleShipOrder(Order order, JDialog dialog) { // 处理订单发货操作方法
+        // 检查订单是否已冻结
+        if ("已冻结".equals(order.getStatus())) {
+            JOptionPane.showMessageDialog(this, "订单已被冻结，无法进行操作", "提示", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+
         int result = JOptionPane.showConfirmDialog(this, // 显示确认对话框
                 "确认订单 " + order.getId() + " 已发货吗？", // 提示信息
                 "确认发货", // 标题
@@ -826,6 +937,12 @@ public class OrdersPanel extends JPanel { // 定义订单面板类
      * 处理售后订单
      */
     private void handleAfterSalesOrder(Order order, JDialog dialog) { // 处理售后订单方法
+        // 检查订单是否已冻结
+        if ("已冻结".equals(order.getStatus())) {
+            JOptionPane.showMessageDialog(this, "订单已被冻结，无法进行操作", "提示", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+
         String[] options = { "仅退款", "退货退款", "换货", "拒绝售后", "联系买家" }; // 售后处理选项
         int choice = JOptionPane.showOptionDialog(this, // 显示选项对话框
                 "请选择售后处理方式", // 提示信息
@@ -883,10 +1000,13 @@ public class OrdersPanel extends JPanel { // 定义订单面板类
         String currentStatus = order.getStatus(); // 获取当前状态
         String[] statusOptions; // 状态选项数组
 
-        // 只有待发货和售后中状态可以修改
+        // 待发货、待收货和售后中状态可以修改
         if ("待发货".equals(currentStatus)) { // 判断待发货状态
             // 待发货只能修改为下一阶段：待收货
             statusOptions = new String[] { "待收货" }; // 设置状态选项
+        } else if ("待收货".equals(currentStatus)) { // 判断待收货状态
+            // 待收货只能修改为下一阶段：已送达
+            statusOptions = new String[] { "已送达" }; // 设置状态选项
         } else if ("售后中".equals(currentStatus)) { // 判断售后中状态
             // 售后中只能修改为具体售后处理状态（下一阶段）
             statusOptions = new String[] { "仅退款中", "退货中", "换货中" }; // 设置状态选项

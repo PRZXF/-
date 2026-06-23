@@ -1,7 +1,7 @@
 package com.office.shopping.dao;
 
 import com.office.shopping.model.UserCoupon;
-import com.office.shopping.util.DBUtil;
+
 
 import java.sql.*;
 import java.util.ArrayList;

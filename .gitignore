@@ -21,6 +21,9 @@ search_history.txt
 # Image cache
 image_cache/
 
+# Image files
+img/
+
 # OS generated files
 .DS_Store
 Thumbs.db

@@ -1,6 +1,6 @@
 package com.office.shopping.controller; // 声明包名
 
-import com.office.shopping.util.ButtonStyle; // 导入按钮样式工具类
+import com.office.shopping.controller.ButtonStyle; // 导入按钮样式工具类
 import com.office.shopping.model.Address; // 导入地址模型类
 import com.office.shopping.model.CartItem; // 导入购物车商品项模型类
 import com.office.shopping.model.Product; // 导入商品模型类
@@ -473,17 +473,8 @@ public class CartPanel extends JPanel { // 定义购物车面板类
             public void mouseClicked(java.awt.event.MouseEvent evt) { // 鼠标点击事件
                 JFrame parentFrame = (JFrame) SwingUtilities.getWindowAncestor(CartPanel.this); // 获取父窗口
                 
-                // 将商品详情压入栈
-                mainController.getWindowStack().push("product_detail_" + item.getProduct().getId());
-                System.out.println("=== 商品详情打开 ===");
-                mainController.printStack();
-                
-                new ProductDetailDialog(parentFrame, item.getProduct(), currentUser, mainController); // 创建商品详情对话框（构造函数中会自动显示）
-                
-                // 对话框关闭后，从栈中移除
-                mainController.getWindowStack().pop();
-                System.out.println("=== 商品详情关闭 ===");
-                mainController.printStack();
+                ProductDetailDialog dialog = new ProductDetailDialog(parentFrame, item.getProduct(), currentUser, mainController);
+                dialog.setVisible(true);
             }
         });
 

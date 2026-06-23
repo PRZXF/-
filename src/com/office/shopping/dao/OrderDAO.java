@@ -2,7 +2,7 @@ package com.office.shopping.dao;
 
 import com.office.shopping.model.Order;
 import com.office.shopping.model.OrderItem;
-import com.office.shopping.util.DBUtil;
+
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -138,6 +138,37 @@ public class OrderDAO {
     }
 
     /**
+     * 根据订单ID获取订单信息
+     * 
+     * @param orderId 订单ID
+     * @return 订单对象，不存在返回null
+     */
+    public Order getOrderById(int orderId) {
+        String sql = "SELECT * FROM orders WHERE id = ?";
+        try (Connection conn = DBUtil.getConnection();
+                PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setInt(1, orderId);
+            ResultSet rs = pstmt.executeQuery();
+            if (rs.next()) {
+                Order order = new Order(
+                        rs.getInt("id"),
+                        rs.getInt("buyer_id"),
+                        rs.getInt("seller_id"),
+                        rs.getDouble("total_amount"),
+                        rs.getTimestamp("order_date"),
+                        rs.getString("status")
+                );
+                order.setShippingAddress(rs.getString("shipping_address"));
+                order.setDeliveryAddress(rs.getString("delivery_address"));
+                return order;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return null;
+    }
+
+    /**
      * 根据订单ID获取订单项列表
      * 
      * @param orderId 订单ID
@@ -187,6 +218,209 @@ public class OrderDAO {
     }
 
     /**
+     * 获取所有订单（供管理员使用）
+     * 
+     * @return 所有订单列表
+     */
+    public List<Order> getAllOrders() {
+        List<Order> orders = new ArrayList<>(); // 创建订单列表
+        // SQL查询语句，按订单日期降序排列
+        String sql = "SELECT * FROM orders ORDER BY order_date DESC";
+        try (Connection conn = DBUtil.getConnection(); // 获取数据库连接
+                PreparedStatement pstmt = conn.prepareStatement(sql)) { // 创建预编译语句
+            ResultSet rs = pstmt.executeQuery(); // 执行查询
+            while (rs.next()) { // 遍历结果集
+                // 从数据库结果集创建订单对象
+                Order order = new Order(
+                        rs.getInt("id"), // 订单ID
+                        rs.getInt("buyer_id"), // 买家ID
+                        rs.getInt("seller_id"), // 卖家ID
+                        rs.getDouble("total_amount"), // 订单总金额
+                        rs.getDate("order_date"), // 订单日期
+                        rs.getString("status") // 订单状态
+                );
+                // 设置其他字段
+                order.setShippingAddress(rs.getString("shipping_address")); // 设置收货地址
+                order.setDeliveryAddress(rs.getString("delivery_address")); // 设置发货地址
+                orders.add(order); // 添加到订单列表
+            }
+        } catch (SQLException e) { // 捕获SQL异常
+            e.printStackTrace(); // 打印异常信息
+        }
+        return orders; // 返回订单列表
+    }
+
+    /**
+     * 分页获取所有订单
+     * 
+     * @param pageNum  页码（从1开始）
+     * @param pageSize 每页数量
+     * @return 订单列表
+     */
+    public List<Order> getAllOrdersWithPage(int pageNum, int pageSize) {
+        List<Order> orders = new ArrayList<>();
+        String sql = "SELECT * FROM orders ORDER BY order_date DESC LIMIT ?, ?";
+        try (Connection conn = DBUtil.getConnection();
+                PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setInt(1, (pageNum - 1) * pageSize);
+            pstmt.setInt(2, pageSize);
+            ResultSet rs = pstmt.executeQuery();
+            while (rs.next()) {
+                Order order = new Order(
+                        rs.getInt("id"),
+                        rs.getInt("buyer_id"),
+                        rs.getInt("seller_id"),
+                        rs.getDouble("total_amount"),
+                        rs.getTimestamp("order_date"),
+                        rs.getString("status"));
+                order.setShippingAddress(rs.getString("shipping_address"));
+                order.setDeliveryAddress(rs.getString("delivery_address"));
+                orders.add(order);
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return orders;
+    }
+
+    /**
+     * 分页获取指定状态的订单
+     * 
+     * @param status   订单状态
+     * @param pageNum  页码（从1开始）
+     * @param pageSize 每页数量
+     * @return 订单列表
+     */
+    public List<Order> getOrdersByStatusWithPage(String status, int pageNum, int pageSize) {
+        List<Order> orders = new ArrayList<>();
+        String sql = "SELECT * FROM orders WHERE status = ? ORDER BY order_date DESC LIMIT ?, ?";
+        try (Connection conn = DBUtil.getConnection();
+                PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setString(1, status);
+            pstmt.setInt(2, (pageNum - 1) * pageSize);
+            pstmt.setInt(3, pageSize);
+            ResultSet rs = pstmt.executeQuery();
+            while (rs.next()) {
+                Order order = new Order(
+                        rs.getInt("id"),
+                        rs.getInt("buyer_id"),
+                        rs.getInt("seller_id"),
+                        rs.getDouble("total_amount"),
+                        rs.getTimestamp("order_date"),
+                        rs.getString("status"));
+                order.setShippingAddress(rs.getString("shipping_address"));
+                order.setDeliveryAddress(rs.getString("delivery_address"));
+                orders.add(order);
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return orders;
+    }
+
+    /**
+     * 搜索订单（支持订单ID、买家ID、卖家ID搜索）
+     * 
+     * @param keyword  搜索关键词
+     * @param pageNum  页码（从1开始）
+     * @param pageSize 每页数量
+     * @return 订单列表
+     */
+    public List<Order> searchOrders(String keyword, int pageNum, int pageSize) {
+        List<Order> orders = new ArrayList<>();
+        String sql = "SELECT * FROM orders WHERE id LIKE ? OR buyer_id LIKE ? OR seller_id LIKE ? ORDER BY order_date DESC LIMIT ?, ?";
+        try (Connection conn = DBUtil.getConnection();
+                PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            String searchPattern = "%" + keyword + "%";
+            pstmt.setString(1, searchPattern);
+            pstmt.setString(2, searchPattern);
+            pstmt.setString(3, searchPattern);
+            pstmt.setInt(4, (pageNum - 1) * pageSize);
+            pstmt.setInt(5, pageSize);
+            ResultSet rs = pstmt.executeQuery();
+            while (rs.next()) {
+                Order order = new Order(
+                        rs.getInt("id"),
+                        rs.getInt("buyer_id"),
+                        rs.getInt("seller_id"),
+                        rs.getDouble("total_amount"),
+                        rs.getTimestamp("order_date"),
+                        rs.getString("status"));
+                order.setShippingAddress(rs.getString("shipping_address"));
+                order.setDeliveryAddress(rs.getString("delivery_address"));
+                orders.add(order);
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return orders;
+    }
+
+    /**
+     * 获取订单总数
+     * 
+     * @return 订单总数
+     */
+    public int getOrderCount() {
+        String sql = "SELECT COUNT(*) FROM orders";
+        try (Connection conn = DBUtil.getConnection();
+                PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            ResultSet rs = pstmt.executeQuery();
+            if (rs.next()) {
+                return rs.getInt(1);
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return 0;
+    }
+
+    /**
+     * 获取指定状态的订单数量
+     * 
+     * @param status 订单状态
+     * @return 订单数量
+     */
+    public int getOrderCountByStatus(String status) {
+        String sql = "SELECT COUNT(*) FROM orders WHERE status = ?";
+        try (Connection conn = DBUtil.getConnection();
+                PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setString(1, status);
+            ResultSet rs = pstmt.executeQuery();
+            if (rs.next()) {
+                return rs.getInt(1);
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return 0;
+    }
+
+    /**
+     * 获取搜索结果数量
+     * 
+     * @param keyword 搜索关键词
+     * @return 订单数量
+     */
+    public int searchOrderCount(String keyword) {
+        String sql = "SELECT COUNT(*) FROM orders WHERE id LIKE ? OR buyer_id LIKE ? OR seller_id LIKE ?";
+        try (Connection conn = DBUtil.getConnection();
+                PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            String searchPattern = "%" + keyword + "%";
+            pstmt.setString(1, searchPattern);
+            pstmt.setString(2, searchPattern);
+            pstmt.setString(3, searchPattern);
+            ResultSet rs = pstmt.executeQuery();
+            if (rs.next()) {
+                return rs.getInt(1);
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return 0;
+    }
+
+    /**
      * 更新订单收货地址（用户地址）
      * 
      * @param orderId         订单ID
@@ -225,11 +459,21 @@ public class OrderDAO {
     }
 
     /**
-     * 获取按日期统计的账单数据
+     * 获取按日期统计的账单数据（全局）
      * @param type 日期类型: day, month, year
      * @return 统计结果列表 [日期, 实付金额, 原价, 抽成利润]
      */
     public List<String[]> getBillStatsByDate(String type) {
+        return getBillStatsByDate(type, 0);
+    }
+
+    /**
+     * 获取按日期统计的账单数据（按商家过滤）
+     * @param type 日期类型: day, month, year
+     * @param sellerId 商家ID（0表示不过滤，返回所有商家的数据）
+     * @return 统计结果列表 [日期, 实付金额, 原价, 抽成利润]
+     */
+    public List<String[]> getBillStatsByDate(String type, int sellerId) {
         List<String[]> stats = new ArrayList<>();
         String dateFormat;
         switch (type) {
@@ -242,19 +486,37 @@ public class OrderDAO {
         // 实付金额 = total_amount（买家实际支付的金额）
         // 原价 = 所有订单项的原价总和（从order_items表计算）
         // 抽成利润 = 实付金额 * 抽成比例（假设抽成比例为15%）
-        String sql = "SELECT date_format(o.order_date, ?) as date_str, " +
-                     "SUM(o.total_amount) as total_actual_pay, " +
-                     "SUM(COALESCE(oi.price * oi.quantity, 0)) as total_original_price, " +
-                     "SUM(o.total_amount * 0.15) as total_profit " +
-                     "FROM orders o " +
-                     "LEFT JOIN order_items oi ON o.id = oi.order_id " +
-                     "WHERE o.status = 'completed' " +
-                     "GROUP BY date_str " +
-                     "ORDER BY date_str";
+        String sql;
+        if (sellerId > 0) {
+            // 按商家过滤：只统计该商家的订单（通过order_items表的product_id关联到products表的seller_id）
+            sql = "SELECT date_format(o.order_date, ?) as date_str, " +
+                  "SUM(o.total_amount) as total_actual_pay, " +
+                  "SUM(COALESCE(oi.price * oi.quantity, 0)) as total_original_price, " +
+                  "SUM(o.total_amount * 0.15) as total_profit " +
+                  "FROM orders o " +
+                  "LEFT JOIN order_items oi ON o.id = oi.order_id " +
+                  "LEFT JOIN products p ON oi.product_id = p.id " +
+                  "WHERE o.status = 'completed' AND p.seller_id = ? " +
+                  "GROUP BY date_str " +
+                  "ORDER BY date_str";
+        } else {
+            sql = "SELECT date_format(o.order_date, ?) as date_str, " +
+                  "SUM(o.total_amount) as total_actual_pay, " +
+                  "SUM(COALESCE(oi.price * oi.quantity, 0)) as total_original_price, " +
+                  "SUM(o.total_amount * 0.15) as total_profit " +
+                  "FROM orders o " +
+                  "LEFT JOIN order_items oi ON o.id = oi.order_id " +
+                  "WHERE o.status = 'completed' " +
+                  "GROUP BY date_str " +
+                  "ORDER BY date_str";
+        }
         
         try (Connection conn = DBUtil.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, dateFormat);
+            if (sellerId > 0) {
+                pstmt.setInt(2, sellerId);
+            }
             ResultSet rs = pstmt.executeQuery();
             while (rs.next()) {
                 String[] row = new String[4];

@@ -1,9 +1,10 @@
 package com.office.shopping.controller;
 
-import com.office.shopping.util.ButtonStyle;
+import com.office.shopping.controller.ButtonStyle;
 import com.office.shopping.model.Address;
 import com.office.shopping.model.Coupon;
 import com.office.shopping.model.Product;
+import com.office.shopping.model.Review;
 import com.office.shopping.model.User;
 import com.office.shopping.service.AddressService;
 import com.office.shopping.service.CartService;
@@ -11,7 +12,9 @@ import com.office.shopping.service.CouponService;
 import com.office.shopping.service.FavoriteService;
 import com.office.shopping.service.OrderService;
 import com.office.shopping.service.ProductService;
+import com.office.shopping.service.ReviewService;
 import com.office.shopping.service.UserCouponService;
+import com.office.shopping.service.UserService;
 
 import javax.swing.*;
 import java.awt.*;
@@ -62,6 +65,12 @@ public class ProductDetailDialog extends JDialog {
     /** 收藏服务 */
     private FavoriteService favoriteService = new FavoriteService();
 
+    /** 用户服务 */
+    private UserService userService = new UserService();
+
+    /** 评论服务 */
+    private ReviewService reviewService = new ReviewService();
+
     /** 收藏按钮 */
     private JButton favoriteButton;
 
@@ -104,8 +113,38 @@ public class ProductDetailDialog extends JDialog {
 
         // 创建顶部商品信息面板
         JPanel topPanel = new JPanel(); // 创建顶部面板
-        topPanel.setLayout(new BorderLayout()); // 设置顶部面板布局为边框布局
-        topPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20)); // 设置面板边距
+        topPanel.setLayout(new BoxLayout(topPanel, BoxLayout.Y_AXIS)); // 设置垂直盒子布局
+        topPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 10, 20)); // 设置面板边距
+
+        // 创建店铺名称面板（左上角）
+        JPanel shopPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        shopPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 15, 0)); // 设置底部间距
+
+        JLabel shopLabel = new JLabel();
+        User seller = userService.getUserById(product.getSellerId());
+        String shopName = seller != null ? seller.getName() : "未知店铺";
+        shopLabel.setText("店铺：" + shopName);
+        shopLabel.setFont(new Font("宋体", Font.PLAIN, 14));
+        shopLabel.setForeground(new Color(52, 152, 219)); // 蓝色，表示可点击
+        shopLabel.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        shopLabel.addMouseListener(new java.awt.event.MouseAdapter() {
+            public void mouseClicked(java.awt.event.MouseEvent evt) {
+                if (seller != null) {
+                    ShopDetailDialog dialog = new ShopDetailDialog(
+                            (JFrame) SwingUtilities.getWindowAncestor(ProductDetailDialog.this),
+                            currentUser, seller.getId());
+                    dialog.setVisible(true);
+                } else {
+                    JOptionPane.showMessageDialog(ProductDetailDialog.this,
+                            "无法找到店铺信息", "提示", JOptionPane.INFORMATION_MESSAGE);
+                }
+            }
+        });
+        shopPanel.add(shopLabel);
+        topPanel.add(shopPanel);
+
+        // 创建商品信息主面板（图片+详情）
+        JPanel mainPanel = new JPanel(new BorderLayout());
 
         // 创建左侧图片面板
         JPanel imagePanel = new JPanel(); // 创建图片面板
@@ -178,7 +217,7 @@ public class ProductDetailDialog extends JDialog {
         imageLabel.setHorizontalAlignment(JLabel.CENTER); // 设置水平居中
         imageLabel.setVerticalAlignment(JLabel.CENTER); // 设置垂直居中
         imagePanel.add(imageLabel, BorderLayout.CENTER); // 将图片标签添加到图片面板中央
-        topPanel.add(imagePanel, BorderLayout.WEST); // 将图片面板添加到顶部面板左侧
+        mainPanel.add(imagePanel, BorderLayout.WEST); // 将图片面板添加到主面板左侧
 
         // 创建右侧商品信息面板
         JPanel infoPanel = new JPanel(); // 创建信息面板
@@ -216,6 +255,76 @@ public class ProductDetailDialog extends JDialog {
         tagsLabel.setFont(new Font("宋体", Font.PLAIN, 16)); // 设置字体为宋体16号
         tagsLabel.setAlignmentX(Component.LEFT_ALIGNMENT); // 设置左对齐
 
+        // 添加好评率
+        double positiveRate = reviewService.getPositiveRate(product.getId());
+        int reviewCount = reviewService.getReviewCount(product.getId());
+        JLabel ratingLabel = new JLabel(); // 创建好评率标签
+        if (reviewCount > 0) {
+            ratingLabel.setText(String.format("好评率: %.1f%% (%d条评价)", positiveRate, reviewCount));
+            if (positiveRate >= 80) {
+                ratingLabel.setForeground(new Color(39, 174, 96)); // 绿色
+            } else if (positiveRate >= 60) {
+                ratingLabel.setForeground(new Color(230, 126, 34)); // 橙色
+            } else {
+                ratingLabel.setForeground(new Color(192, 57, 43)); // 红色
+            }
+        } else {
+            ratingLabel.setText("好评率: 暂无评价");
+            ratingLabel.setForeground(new Color(149, 165, 166)); // 灰色
+        }
+        ratingLabel.setFont(new Font("宋体", Font.PLAIN, 16)); // 设置字体
+        ratingLabel.setAlignmentX(Component.LEFT_ALIGNMENT); // 设置左对齐
+
+        // 创建优惠券领取按钮
+        JButton couponButton = new JButton();
+        couponButton.setFont(new Font("宋体", Font.PLAIN, 14));
+        couponButton.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        // 查询该商品的专属优惠券和卖家的全场优惠券
+        List<Coupon> allCoupons = couponService.getValidCouponsBySellerId(product.getSellerId());
+
+        // 优先找商品专属优惠券，然后找全场优惠券
+        Coupon availableCoupon = null;
+        for (Coupon coupon : allCoupons) {
+            if (coupon.getProductId() == product.getId()) {
+                availableCoupon = coupon;
+                break;
+            }
+        }
+        // 如果没有商品专属优惠券，使用全场优惠券
+        if (availableCoupon == null && !allCoupons.isEmpty()) {
+            availableCoupon = allCoupons.get(0);
+        }
+
+        if (availableCoupon != null) {
+            String couponText;
+            if ("discount".equals(availableCoupon.getType())) {
+                couponText = String.format("领取 %.0f折优惠券", availableCoupon.getDiscount() * 10);
+            } else {
+                couponText = String.format("领取 %s元优惠券", availableCoupon.getCashAmount());
+            }
+
+            final int couponId = availableCoupon.getId();
+
+            // 检查用户是否已领取
+            if (currentUser != null && userCouponService.hasUserReceivedCoupon(currentUser.getId(), couponId)) {
+                couponButton.setText("已领取");
+                couponButton.setBackground(new Color(200, 200, 200));
+                couponButton.setForeground(Color.GRAY);
+                couponButton.setEnabled(false);
+            } else {
+                couponButton.setText(couponText);
+                couponButton.setBackground(new Color(243, 156, 18)); // 橙色
+                couponButton.setForeground(Color.WHITE);
+                couponButton.addActionListener(e -> receiveCoupon(couponId));
+            }
+        } else {
+            couponButton.setText("暂无优惠券");
+            couponButton.setBackground(new Color(200, 200, 200));
+            couponButton.setForeground(Color.GRAY);
+            couponButton.setEnabled(false);
+        }
+
         // 添加组件到信息面板
         infoPanel.add(idLabel); // 添加商品ID标签
         infoPanel.add(Box.createVerticalStrut(10)); // 添加10像素垂直间距
@@ -226,7 +335,12 @@ public class ProductDetailDialog extends JDialog {
         infoPanel.add(stockLabel); // 添加库存标签
         infoPanel.add(Box.createVerticalStrut(10)); // 添加10像素垂直间距
         infoPanel.add(tagsLabel); // 添加标签标签
-        topPanel.add(infoPanel, BorderLayout.CENTER); // 将信息面板添加到顶部面板中央
+        infoPanel.add(Box.createVerticalStrut(10)); // 添加10像素垂直间距
+        infoPanel.add(ratingLabel); // 添加好评率标签
+        infoPanel.add(Box.createVerticalStrut(10)); // 添加10像素垂直间距
+        infoPanel.add(couponButton); // 添加优惠券按钮
+        mainPanel.add(infoPanel, BorderLayout.CENTER); // 将信息面板添加到主面板中央
+        topPanel.add(mainPanel); // 将主面板添加到顶部面板
         add(topPanel, BorderLayout.NORTH); // 将顶部面板添加到对话框北部
 
         // 创建商品详情表格面板
@@ -244,7 +358,7 @@ public class ProductDetailDialog extends JDialog {
                 { "标签", (product.getTags() != null && !product.getTags().isEmpty()) ? product.getTags() : "无" },
                 { "分类", (product.getCategory() != null && !product.getCategory().isEmpty()) ? product.getCategory()
                         : "未分类" },
-                { "状态", "on_shelf".equals(product.getStatus()) ? "上架中" : "已下架" },
+                { "状态", "上架".equals(product.getStatus()) ? "上架中" : "已下架" },
                 { "卖家ID", product.getSellerId() }
         };
 
@@ -391,6 +505,13 @@ public class ProductDetailDialog extends JDialog {
             buttonPanel.add(manageCouponButton); // 添加按钮到按钮面板
         }
 
+        // 创建查看评论按钮（所有用户都显示）
+        JButton viewReviewsButton = new JButton("查看评论"); // 创建查看评论按钮
+        ButtonStyle.setWarningStyle(viewReviewsButton); // 设置按钮样式
+        viewReviewsButton.setPreferredSize(new Dimension(100, 36)); // 设置按钮大小
+        viewReviewsButton.addActionListener(e -> showReviewsDialog()); // 添加点击事件
+        buttonPanel.add(viewReviewsButton); // 添加按钮到按钮面板
+
         // 创建关闭按钮（所有用户都显示）
         JButton closeButton = new JButton("关闭"); // 创建关闭按钮
         ButtonStyle.setDefaultStyle(closeButton); // 设置按钮样式
@@ -411,8 +532,6 @@ public class ProductDetailDialog extends JDialog {
                 dispose();
             }
         });
-
-        setVisible(true); // 显示对话框
     }
 
     /**
@@ -528,6 +647,30 @@ public class ProductDetailDialog extends JDialog {
             JOptionPane.showMessageDialog(this, "领取成功！");
             // 刷新优惠券面板
             createCouponPanel();
+        } else {
+            JOptionPane.showMessageDialog(this, "领取失败，可能已领取过该优惠券或优惠券已领完");
+        }
+    }
+
+    private void receiveCoupon(int couponId) {
+        if (currentUser == null || currentUser.getId() == 0 || "guest".equals(currentUser.getUsername())) {
+            JOptionPane.showMessageDialog(this, "请先登录");
+            return;
+        }
+
+        Coupon coupon = couponService.getCouponById(couponId);
+        if (coupon == null) {
+            JOptionPane.showMessageDialog(this, "优惠券不存在");
+            return;
+        }
+
+        boolean success = userCouponService.receiveCoupon(currentUser.getId(), couponId);
+
+        if (success) {
+            JOptionPane.showMessageDialog(this, "领取成功！");
+            // 刷新对话框
+            this.dispose();
+            new ProductDetailDialog(null, product, currentUser).setVisible(true);
         } else {
             JOptionPane.showMessageDialog(this, "领取失败，可能已领取过该优惠券或优惠券已领完");
         }
@@ -1153,6 +1296,168 @@ public class ProductDetailDialog extends JDialog {
         } else {
             favoriteButton.setText("收藏");
             ButtonStyle.setDefaultStyle(favoriteButton);
+        }
+    }
+
+    /**
+     * 显示评论对话框
+     */
+    private void showReviewsDialog() {
+        // 创建评论对话框
+        JDialog reviewsDialog = new JDialog((JFrame) SwingUtilities.getWindowAncestor(this), "商品评论", true);
+        reviewsDialog.setSize(600, 500);
+        reviewsDialog.setLocationRelativeTo(this);
+        reviewsDialog.setLayout(new BorderLayout());
+
+        // 获取评论列表
+        List<Review> reviews = reviewService.getReviewsByProductId(product.getId());
+
+        if (reviews.isEmpty()) {
+            // 暂无评论
+            JPanel emptyPanel = new JPanel();
+            emptyPanel.setLayout(new BorderLayout());
+            emptyPanel.setBorder(BorderFactory.createEmptyBorder(50, 20, 50, 20));
+
+            JLabel emptyLabel = new JLabel("暂无评论");
+            emptyLabel.setFont(new Font("微软雅黑", Font.PLAIN, 18));
+            emptyLabel.setForeground(new Color(149, 165, 166));
+            emptyLabel.setHorizontalAlignment(SwingConstants.CENTER);
+            emptyPanel.add(emptyLabel, BorderLayout.CENTER);
+
+            reviewsDialog.add(emptyPanel, BorderLayout.CENTER);
+        } else {
+            // 创建评论列表面板
+            JPanel reviewsPanel = new JPanel();
+            reviewsPanel.setLayout(new BoxLayout(reviewsPanel, BoxLayout.Y_AXIS));
+            reviewsPanel.setBackground(Color.WHITE);
+
+            for (Review review : reviews) {
+                JPanel reviewCard = createReviewCard(review);
+                reviewsPanel.add(reviewCard);
+                reviewsPanel.add(Box.createVerticalStrut(10));
+            }
+
+            // 创建滚动面板
+            JScrollPane scrollPane = new JScrollPane(reviewsPanel);
+            scrollPane.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+            scrollPane.getVerticalScrollBar().setUnitIncrement(16);
+            reviewsDialog.add(scrollPane, BorderLayout.CENTER);
+        }
+
+        // 创建底部按钮面板
+        JPanel buttonPanel = new JPanel();
+        buttonPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+
+        JButton closeButton = new JButton("关闭");
+        ButtonStyle.setDefaultStyle(closeButton);
+        closeButton.addActionListener(e -> reviewsDialog.dispose());
+        buttonPanel.add(closeButton);
+
+        reviewsDialog.add(buttonPanel, BorderLayout.SOUTH);
+        reviewsDialog.setVisible(true);
+    }
+
+    /**
+     * 创建评论卡片
+     */
+    private JPanel createReviewCard(Review review) {
+        JPanel card = new JPanel();
+        card.setLayout(new BorderLayout(10, 10));
+        card.setBackground(Color.WHITE);
+        card.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(230, 230, 230)),
+                BorderFactory.createEmptyBorder(15, 15, 15, 15)));
+
+        // 左侧：用户头像
+        JPanel avatarPanel = new JPanel();
+        avatarPanel.setLayout(new BorderLayout());
+        avatarPanel.setPreferredSize(new Dimension(50, 50));
+        avatarPanel.setBackground(new Color(59, 130, 246));
+        avatarPanel.setBorder(BorderFactory.createLineBorder(new Color(59, 130, 246), 1, true));
+
+        // 用户名首字符作为头像
+        String displayName = review.getUsername() != null ? review.getUsername() : "用户";
+        String maskedName = maskUsername(displayName);
+        String avatarText = maskedName.substring(maskedName.length() - 1);
+
+        JLabel avatarLabel = new JLabel(avatarText);
+        avatarLabel.setFont(new Font("微软雅黑", Font.BOLD, 20));
+        avatarLabel.setForeground(Color.WHITE);
+        avatarLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        avatarPanel.add(avatarLabel, BorderLayout.CENTER);
+
+        card.add(avatarPanel, BorderLayout.WEST);
+
+        // 右侧：评论内容
+        JPanel contentPanel = new JPanel();
+        contentPanel.setLayout(new BoxLayout(contentPanel, BoxLayout.Y_AXIS));
+        contentPanel.setBackground(Color.WHITE);
+
+        // 用户名和评分
+        JPanel headerPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        headerPanel.setBackground(Color.WHITE);
+
+        JLabel nameLabel = new JLabel(maskedName);
+        nameLabel.setFont(new Font("微软雅黑", Font.BOLD, 14));
+        nameLabel.setForeground(new Color(30, 30, 30));
+        headerPanel.add(nameLabel);
+
+        // 星级评分
+        String stars = "";
+        for (int i = 0; i < 5; i++) {
+            if (i < review.getRating()) {
+                stars += "★";
+            } else {
+                stars += "☆";
+            }
+        }
+        JLabel ratingLabel = new JLabel(stars);
+        ratingLabel.setFont(new Font("微软雅黑", Font.PLAIN, 14));
+        ratingLabel.setForeground(new Color(255, 193, 7));
+        headerPanel.add(ratingLabel);
+
+        // 评论时间
+        if (review.getCreateTime() != null) {
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm");
+            JLabel timeLabel = new JLabel(sdf.format(review.getCreateTime()));
+            timeLabel.setFont(new Font("微软雅黑", Font.PLAIN, 12));
+            timeLabel.setForeground(new Color(149, 165, 166));
+            headerPanel.add(timeLabel);
+        }
+
+        contentPanel.add(headerPanel);
+
+        // 评论内容
+        JLabel contentLabel = new JLabel("<html><body style='width: 400px;'>" + review.getContent() + "</body></html>");
+        contentLabel.setFont(new Font("微软雅黑", Font.PLAIN, 14));
+        contentLabel.setForeground(new Color(60, 60, 60));
+        contentPanel.add(Box.createVerticalStrut(5));
+        contentPanel.add(contentLabel);
+
+        card.add(contentPanel, BorderLayout.CENTER);
+
+        return card;
+    }
+
+    /**
+     * 用户名脱敏处理
+     * 超过两个字符的用*遮挡除了后面两个字符
+     * 只有两个字符的前面的字符用*隐藏
+     */
+    private String maskUsername(String username) {
+        if (username == null || username.isEmpty()) {
+            return "用户";
+        }
+        int length = username.length();
+        if (length <= 2) {
+            return "*" + username.substring(1);
+        } else {
+            StringBuilder masked = new StringBuilder();
+            for (int i = 0; i < length - 2; i++) {
+                masked.append("*");
+            }
+            masked.append(username.substring(length - 2));
+            return masked.toString();
         }
     }
 }

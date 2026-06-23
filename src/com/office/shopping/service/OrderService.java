@@ -1,6 +1,8 @@
 package com.office.shopping.service; // 声明包名
 
+import com.office.shopping.dao.BackOrderDAO; // 导入追货数据访问对象
 import com.office.shopping.dao.OrderDAO; // 导入订单数据访问对象
+import com.office.shopping.dao.UserDAO; // 导入用户数据访问对象
 import com.office.shopping.model.CartItem; // 导入购物车项模型类
 import com.office.shopping.model.Order; // 导入订单模型类
 import com.office.shopping.model.OrderItem; // 导入订单项模型类
@@ -19,16 +21,26 @@ public class OrderService { // 定义订单服务类
      * 订单数据访问对象
      */
     private OrderDAO orderDAO = new OrderDAO(); // 订单数据访问对象
-    
+
     /**
      * 商品服务对象
      */
     private ProductService productService = new ProductService(); // 商品服务对象
-    
+
     /**
      * 购物车服务对象
      */
     private CartService cartService = new CartService(); // 购物车服务对象
+
+    /**
+     * 追货数据访问对象
+     */
+    private BackOrderDAO backOrderDAO = new BackOrderDAO(); // 追货数据访问对象
+
+    /**
+     * 用户数据访问对象
+     */
+    private UserDAO userDAO = new UserDAO(); // 用户数据访问对象
 
     /**
      * 创建订单（从购物车结算）
@@ -156,7 +168,26 @@ public class OrderService { // 定义订单服务类
      * @param status  新的订单状态
      */
     public void updateOrderStatus(int orderId, String status) { // 更新订单状态方法
-        orderDAO.updateOrderStatus(orderId, status); // 调用DAO更新状态
+        // 获取订单信息
+        Order order = orderDAO.getOrderById(orderId);
+
+        // 更新订单状态
+        orderDAO.updateOrderStatus(orderId, status);
+
+        // 如果订单状态变为"已完成"，给买家添加积分（1元=10积分）
+        if ("已完成".equals(status) && order != null) {
+            int points = (int) (order.getTotalAmount() * 10); // 计算积分：金额 * 10
+            userDAO.updateUserPoints(order.getBuyerId(), points); // 添加积分
+        }
+    }
+
+    /**
+     * 获取所有订单（供管理员使用）
+     * 
+     * @return 所有订单列表
+     */
+    public List<Order> getAllOrders() { // 获取所有订单方法
+        return orderDAO.getAllOrders(); // 调用DAO获取所有订单
     }
 
     /**
@@ -177,5 +208,27 @@ public class OrderService { // 定义订单服务类
      */
     public void updateDeliveryAddress(int orderId, String deliveryAddress) { // 更新发货地址方法
         orderDAO.updateDeliveryAddress(orderId, deliveryAddress); // 更新发货地址
+    }
+
+    /**
+     * 添加追货记录
+     * 
+     * @param buyerId   买家用户ID
+     * @param productId 商品ID
+     * @return 是否添加成功（如果已存在则返回false）
+     */
+    public boolean addBackOrder(int buyerId, int productId) {
+        return backOrderDAO.addBackOrder(buyerId, productId);
+    }
+
+    /**
+     * 取消追货记录
+     * 
+     * @param buyerId   买家用户ID
+     * @param productId 商品ID
+     * @return 是否取消成功
+     */
+    public boolean cancelBackOrder(int buyerId, int productId) {
+        return backOrderDAO.cancelBackOrder(buyerId, productId);
     }
 }

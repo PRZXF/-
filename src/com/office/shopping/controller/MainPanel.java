@@ -1,12 +1,14 @@
 package com.office.shopping.controller;
 
-import com.office.shopping.util.ButtonStyle;
+import com.office.shopping.controller.ButtonStyle;
 import com.office.shopping.model.Coupon;
 import com.office.shopping.model.Product;
 import com.office.shopping.model.User;
 import com.office.shopping.service.CouponService;
+import com.office.shopping.service.OrderService;
 import com.office.shopping.service.ProductService;
 import com.office.shopping.util.SearchHistory;
+import com.office.shopping.util.AIRecognitionClient;
 import com.office.shopping.dao.ProductDAO;
 
 import javax.swing.*;
@@ -50,6 +52,9 @@ public class MainPanel extends JPanel {
 
     /** 优惠券服务，处理优惠券相关的业务逻辑 */
     private CouponService couponService = new CouponService();
+
+    /** 订单服务，处理订单相关的业务逻辑 */
+    private OrderService orderService = new OrderService();
 
     /** 商品展示面板，用于显示商品卡片 */
     private JPanel productPanel;
@@ -250,6 +255,22 @@ public class MainPanel extends JPanel {
         searchPanel.add(maxPriceField); // 添加最高价输入框
         searchPanel.add(clearPriceButton); // 添加清空价格按钮
         searchPanel.add(searchButton); // 添加搜索按钮
+
+        // AI识物按钮（仅买家用户可见）
+        if (currentUser.getRole().equals("buyer")) {
+            JButton aiRecognitionButton = new JButton("AI识物");
+            aiRecognitionButton.setFont(new Font("宋体", Font.PLAIN, 12));
+            aiRecognitionButton.setBackground(new Color(139, 92, 246)); // 紫色
+            aiRecognitionButton.setForeground(Color.WHITE);
+            aiRecognitionButton.setPreferredSize(new Dimension(80, 30));
+            aiRecognitionButton.setToolTipText("上传图片，AI智能识别物品并搜索相关商品");
+            searchPanel.add(aiRecognitionButton); // 添加AI识物按钮
+
+            aiRecognitionButton.addActionListener(e -> {
+                // 直接打开AI识物对话框（Python脚本会在识别时自动调用）
+                new AIRecognitionDialog(null, currentUser).setVisible(true);
+            });
+        }
 
         // 清空价格按钮点击事件
         clearPriceButton.addActionListener(new ActionListener() { // 添加点击事件监听器
@@ -582,14 +603,26 @@ public class MainPanel extends JPanel {
             if (!status.equals("全部")) { // 如果不是"全部"状态
                 String productStatus = product.getStatus(); // 获取商品状态
                 if (productStatus == null) { // 如果状态为空，视为上架
-                    productStatus = "on_shelf"; // 默认上架状态
+                    productStatus = "上架"; // 默认上架状态
                 }
                 if ("上架".equals(status)) { // 如果筛选上架商品
-                    if (!"on_shelf".equals(productStatus)) { // 商品不是上架状态
+                    if (!"上架".equals(productStatus)) { // 商品不是上架状态
                         continue; // 跳过当前商品
                     }
                 } else if ("下架".equals(status)) { // 如果筛选下架商品
-                    if (!"off_shelf".equals(productStatus)) { // 商品不是下架状态
+                    if (!"下架".equals(productStatus)) { // 商品不是下架状态
+                        continue; // 跳过当前商品
+                    }
+                } else if ("预售".equals(status)) { // 如果筛选预售商品
+                    if (!"预售".equals(productStatus)) { // 商品不是预售状态
+                        continue; // 跳过当前商品
+                    }
+                } else if ("缺货".equals(status)) { // 如果筛选缺货商品
+                    if (!"缺货".equals(productStatus)) { // 商品不是缺货状态
+                        continue; // 跳过当前商品
+                    }
+                } else if ("禁止售卖".equals(status)) { // 如果筛选禁止售卖商品
+                    if (!"禁止售卖".equals(productStatus)) { // 商品不是禁止售卖状态
                         continue; // 跳过当前商品
                     }
                 }
@@ -674,7 +707,7 @@ public class MainPanel extends JPanel {
                         p.getName(),
                         "¥" + String.format("%.2f", p.getPrice()),
                         p.getStock(),
-                        "on_shelf".equals(p.getStatus()) ? "上架" : "下架",
+                        "上架".equals(p.getStatus()) ? "上架" : "下架",
                         p.getId() // 存储商品ID用于操作
                 });
             }
@@ -793,18 +826,10 @@ public class MainPanel extends JPanel {
                                 }
                             }
                             if (product != null) {
-                                // 将商品详情压入栈
-                                mainController.getWindowStack().push("product_detail_" + product.getId());
-                                System.out.println("=== 商品详情打开 ===");
-                                mainController.printStack();
-
-                                new ProductDetailDialog((JFrame) SwingUtilities.getWindowAncestor(MainPanel.this),
+                                ProductDetailDialog dialog = new ProductDetailDialog(
+                                        (JFrame) SwingUtilities.getWindowAncestor(MainPanel.this),
                                         product, currentUser, mainController);
-
-                                // 对话框关闭后，从栈中移除
-                                mainController.getWindowStack().pop();
-                                System.out.println("=== 商品详情关闭 ===");
-                                mainController.printStack();
+                                dialog.setVisible(true);
                             }
                         }
                     }
@@ -1155,6 +1180,13 @@ public class MainPanel extends JPanel {
                 BorderFactory.createMatteBorder(0, 0, 2, 0, new Color(220, 220, 220)), // 底部灰色边框
                 BorderFactory.createEmptyBorder(15, 15, 15, 15))); // 内边距
 
+        // 判断商品状态
+        boolean isPreSale = "预售".equals(product.getStatus());
+        boolean isOffShelf = "下架".equals(product.getStatus());
+        boolean isOutOfStock = "缺货".equals(product.getStatus());
+        boolean isForbidden = "禁止售卖".equals(product.getStatus());
+        Color grayColor = new Color(150, 150, 150); // 下架商品的灰色
+
         // 左侧图片面板
         JPanel imagePanel = new JPanel(); // 创建图片面板
         imagePanel.setLayout(new BorderLayout()); // 设置边框布局
@@ -1221,6 +1253,9 @@ public class MainPanel extends JPanel {
         }
         JLabel nameLabel = new JLabel(productName); // 创建名称标签
         nameLabel.setFont(new Font("微软雅黑", Font.BOLD, 16)); // 设置字体
+        if (isOffShelf || isOutOfStock || isForbidden) {
+            nameLabel.setForeground(grayColor); // 下架、缺货、禁止售卖商品设为灰色
+        }
         nameLabel.setAlignmentX(Component.LEFT_ALIGNMENT); // 左对齐
 
         // 商品标签
@@ -1228,7 +1263,11 @@ public class MainPanel extends JPanel {
         if (product.getTags() != null && !product.getTags().isEmpty()) { // 标签不为空
             tagsLabel.setText("标签: " + product.getTags()); // 设置标签文本
             tagsLabel.setFont(new Font("微软雅黑", Font.PLAIN, 12)); // 设置字体
-            tagsLabel.setForeground(new Color(59, 89, 152)); // 设置蓝色
+            if (isOffShelf || isOutOfStock || isForbidden) {
+                tagsLabel.setForeground(grayColor); // 下架、缺货、禁止售卖商品设为灰色
+            } else {
+                tagsLabel.setForeground(new Color(59, 89, 152)); // 设置蓝色
+            }
             tagsLabel.setAlignmentX(Component.LEFT_ALIGNMENT); // 左对齐
         }
 
@@ -1240,7 +1279,11 @@ public class MainPanel extends JPanel {
         }
         JLabel descLabel = new JLabel("商品介绍: " + description); // 创建描述标签
         descLabel.setFont(new Font("微软雅黑", Font.PLAIN, 12)); // 设置字体
-        descLabel.setForeground(new Color(100, 100, 100)); // 设置深灰色
+        if (isOffShelf || isOutOfStock || isForbidden) {
+            descLabel.setForeground(grayColor); // 下架、缺货、禁止售卖商品设为灰色
+        } else {
+            descLabel.setForeground(new Color(100, 100, 100)); // 设置深灰色
+        }
         descLabel.setAlignmentX(Component.LEFT_ALIGNMENT); // 左对齐
         descLabel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 50)); // 设置最大高度
         descLabel.setVerticalAlignment(JLabel.TOP); // 垂直顶部对齐
@@ -1254,12 +1297,20 @@ public class MainPanel extends JPanel {
         // 价格标签
         JLabel priceLabel = new JLabel("价格: ¥" + product.getPrice()); // 创建价格标签
         priceLabel.setFont(new Font("微软雅黑", Font.BOLD, 14)); // 设置字体
-        priceLabel.setForeground(new Color(244, 67, 54)); // 设置红色
+        if (isOffShelf || isOutOfStock || isForbidden) {
+            priceLabel.setForeground(grayColor); // 下架、缺货、禁止售卖商品设为灰色
+        } else {
+            priceLabel.setForeground(new Color(244, 67, 54)); // 设置红色
+        }
 
         // 库存标签
         JLabel stockLabel = new JLabel("库存: " + product.getStock()); // 创建库存标签
         stockLabel.setFont(new Font("微软雅黑", Font.PLAIN, 12)); // 设置字体
-        stockLabel.setForeground(new Color(76, 175, 80)); // 设置绿色
+        if (isOffShelf || isOutOfStock || isForbidden) {
+            stockLabel.setForeground(grayColor); // 下架、缺货、禁止售卖商品设为灰色
+        } else {
+            stockLabel.setForeground(new Color(76, 175, 80)); // 设置绿色
+        }
 
         priceStockPanel.add(priceLabel); // 添加价格标签
 
@@ -1268,12 +1319,51 @@ public class MainPanel extends JPanel {
         if (coupons != null && !coupons.isEmpty()) {
             JLabel couponLabel = new JLabel(" 券 ");
             couponLabel.setFont(new Font("微软雅黑", Font.BOLD, 12));
-            couponLabel.setForeground(Color.WHITE);
-            couponLabel.setBackground(new Color(220, 53, 69));
+            if (isOffShelf || isOutOfStock || isForbidden) {
+                couponLabel.setForeground(grayColor); // 下架、缺货、禁止售卖商品设为灰色
+                couponLabel.setBackground(Color.WHITE); // 背景保持白色
+            } else {
+                couponLabel.setForeground(Color.WHITE);
+                couponLabel.setBackground(new Color(220, 53, 69));
+            }
             couponLabel.setOpaque(true);
             // 使用圆角边框
-            couponLabel.setBorder(BorderFactory.createLineBorder(new Color(220, 53, 69), 2, true));
+            couponLabel.setBorder(BorderFactory.createLineBorder(
+                    isOffShelf || isOutOfStock || isForbidden ? grayColor : new Color(220, 53, 69), 2, true));
             priceStockPanel.add(couponLabel);
+        }
+
+        // 检查商品状态，如果是预售状态则显示预售标签
+        if (isPreSale) {
+            JLabel preSaleLabel = new JLabel(" 预售 ");
+            preSaleLabel.setFont(new Font("微软雅黑", Font.BOLD, 12));
+            preSaleLabel.setForeground(Color.WHITE);
+            preSaleLabel.setBackground(new Color(156, 39, 176)); // 紫色背景
+            preSaleLabel.setOpaque(true);
+            preSaleLabel.setBorder(BorderFactory.createLineBorder(new Color(156, 39, 176), 2, true));
+            priceStockPanel.add(preSaleLabel);
+        }
+
+        // 检查商品状态，如果是缺货状态则显示缺货标签
+        if (isOutOfStock) {
+            JLabel outOfStockLabel = new JLabel(" 缺货 ");
+            outOfStockLabel.setFont(new Font("微软雅黑", Font.BOLD, 12));
+            outOfStockLabel.setForeground(Color.WHITE);
+            outOfStockLabel.setBackground(new Color(128, 128, 128)); // 灰色背景
+            outOfStockLabel.setOpaque(true);
+            outOfStockLabel.setBorder(BorderFactory.createLineBorder(new Color(128, 128, 128), 2, true));
+            priceStockPanel.add(outOfStockLabel);
+        }
+
+        // 检查商品状态，如果是禁止售卖状态则显示禁止售卖标签
+        if (isForbidden) {
+            JLabel forbiddenLabel = new JLabel(" 禁止售卖 ");
+            forbiddenLabel.setFont(new Font("微软雅黑", Font.BOLD, 12));
+            forbiddenLabel.setForeground(Color.WHITE);
+            forbiddenLabel.setBackground(new Color(192, 57, 43)); // 红色背景
+            forbiddenLabel.setOpaque(true);
+            forbiddenLabel.setBorder(BorderFactory.createLineBorder(new Color(192, 57, 43), 2, true));
+            priceStockPanel.add(forbiddenLabel);
         }
 
         priceStockPanel.add(stockLabel); // 添加库存标签
@@ -1295,49 +1385,115 @@ public class MainPanel extends JPanel {
 
         // 根据用户角色显示不同按钮
         if (currentUser.getRole().equals("buyer")) { // 如果是买家
-            JButton buyButton = new JButton("加入购物车"); // 创建加入购物车按钮
-            ButtonStyle.setPrimaryStyle(buyButton); // 设置主样式
-            ButtonStyle.setSmallButton(buyButton); // 设置小尺寸
-            buyButton.addActionListener(new ActionListener() { // 添加点击事件
-                @Override
-                public void actionPerformed(ActionEvent e) {
-                    JOptionPane.showMessageDialog(null, "已加入购物车"); // 显示提示
-                }
-            });
+            JButton buyButton;
+            if (isForbidden) {
+                // 禁止售卖商品显示禁用按钮（买家看不到）
+                buyButton = new JButton("禁止售卖");
+                ButtonStyle.setSmallButton(buyButton); // 设置小尺寸
+                buyButton.setEnabled(false); // 禁止售卖商品禁用按钮
+                buyButton.setBackground(new Color(192, 57, 43)); // 红色背景
+                buyButton.setForeground(Color.WHITE);
+                buyButton.setBorderPainted(false);
+            } else if (isOutOfStock) {
+                // 缺货商品显示追货按钮
+                buyButton = new JButton("追货");
+                ButtonStyle.setSmallButton(buyButton); // 设置小尺寸
+                buyButton.setBackground(new Color(255, 152, 0)); // 橙色背景
+                buyButton.setForeground(Color.WHITE);
+                buyButton.setBorderPainted(false);
+                buyButton.addActionListener(new ActionListener() { // 添加点击事件
+                    @Override
+                    public void actionPerformed(ActionEvent e) {
+                        // 调用追货功能
+                        boolean success = orderService.addBackOrder(currentUser.getId(), product.getId());
+                        if (success) {
+                            JOptionPane.showMessageDialog(null, "已提交追货请求，商品到货后会通知您", "追货成功",
+                                    JOptionPane.INFORMATION_MESSAGE);
+                        } else {
+                            JOptionPane.showMessageDialog(null, "您已提交过该商品的追货请求", "提示", JOptionPane.WARNING_MESSAGE);
+                        }
+                    }
+                });
+            } else if (isPreSale) {
+                // 预售商品显示预售中按钮
+                buyButton = new JButton("预售中");
+                ButtonStyle.setSmallButton(buyButton); // 设置小尺寸
+                buyButton.setBackground(new Color(156, 39, 176)); // 紫色背景
+                buyButton.setForeground(Color.WHITE);
+                buyButton.setBorderPainted(false);
+                buyButton.addActionListener(new ActionListener() { // 添加点击事件
+                    @Override
+                    public void actionPerformed(ActionEvent e) {
+                        JOptionPane.showMessageDialog(null, "预售商品已加入购物车，商品发货后会通知您", "预售订单",
+                                JOptionPane.INFORMATION_MESSAGE);
+                    }
+                });
+            } else if (!isOffShelf) {
+                // 正常商品显示加入购物车按钮
+                buyButton = new JButton("加入购物车"); // 创建加入购物车按钮
+                ButtonStyle.setPrimaryStyle(buyButton); // 设置主样式
+                ButtonStyle.setSmallButton(buyButton); // 设置小尺寸
+                buyButton.addActionListener(new ActionListener() { // 添加点击事件
+                    @Override
+                    public void actionPerformed(ActionEvent e) {
+                        JOptionPane.showMessageDialog(null, "已加入购物车"); // 显示提示
+                    }
+                });
+            } else {
+                // 下架商品禁用按钮（买家看不到）
+                buyButton = new JButton("已下架");
+                ButtonStyle.setSmallButton(buyButton); // 设置小尺寸
+                buyButton.setEnabled(false); // 下架商品禁用购买按钮
+                buyButton.setBackground(grayColor);
+                buyButton.setForeground(Color.WHITE);
+                buyButton.setBorderPainted(false);
+            }
             buttonPanel.add(buyButton); // 添加按钮
         } else { // 如果是卖家或管理员
             JButton editButton = new JButton("编辑"); // 创建编辑按钮
-            ButtonStyle.setPrimaryStyle(editButton); // 设置主样式
             ButtonStyle.setSmallButton(editButton); // 设置小尺寸
+            if (isOffShelf || isForbidden) {
+                editButton.setBackground(grayColor); // 下架、禁止售卖商品设为灰色
+                editButton.setForeground(Color.WHITE);
+                editButton.setBorderPainted(false);
+            } else {
+                ButtonStyle.setPrimaryStyle(editButton); // 设置主样式
+            }
 
             JButton deleteButton = new JButton("删除"); // 创建删除按钮
-            ButtonStyle.setDangerStyle(deleteButton); // 设置危险样式
             ButtonStyle.setSmallButton(deleteButton); // 设置小尺寸
-
-            // 上下架按钮
-            JButton shelfButton = new JButton(); // 创建上下架按钮
-            ButtonStyle.setSmallButton(shelfButton); // 设置小尺寸
-            if ("on_shelf".equals(product.getStatus())) { // 判断商品当前状态
-                shelfButton.setText("下架"); // 设置按钮文字为下架
-                ButtonStyle.setWarningStyle(shelfButton); // 设置警告样式
+            if (isOffShelf || isForbidden) {
+                deleteButton.setBackground(grayColor); // 下架、禁止售卖商品设为灰色
+                deleteButton.setForeground(Color.WHITE);
+                deleteButton.setBorderPainted(false);
             } else {
-                shelfButton.setText("上架"); // 设置按钮文字为上架
-                ButtonStyle.setSuccessStyle(shelfButton); // 设置成功样式
+                ButtonStyle.setDangerStyle(deleteButton); // 设置危险样式
+            }
+
+            // 状态切换按钮
+            JButton statusButton = new JButton(); // 创建状态切换按钮
+            ButtonStyle.setSmallButton(statusButton); // 设置小尺寸
+            if ("上架".equals(product.getStatus())) { // 判断商品当前状态
+                statusButton.setText("下架"); // 设置按钮文字为下架
+                ButtonStyle.setWarningStyle(statusButton); // 设置警告样式
+            } else {
+                statusButton.setText("上架"); // 设置按钮文字为上架
+                ButtonStyle.setSuccessStyle(statusButton); // 设置成功样式
             }
 
             buttonPanel.add(editButton); // 添加编辑按钮
             buttonPanel.add(deleteButton); // 添加删除按钮
-            buttonPanel.add(shelfButton); // 添加上下架按钮
+            buttonPanel.add(statusButton); // 添加状态切换按钮
 
-            // 上下架按钮点击事件
-            shelfButton.addActionListener(new ActionListener() {
+            // 状态切换按钮点击事件
+            statusButton.addActionListener(new ActionListener() {
                 @Override
                 public void actionPerformed(ActionEvent e) {
-                    String newStatus = "on_shelf".equals(product.getStatus()) ? "off_shelf" : "on_shelf"; // 切换状态
+                    String newStatus = "上架".equals(product.getStatus()) ? "下架" : "上架"; // 切换状态
                     ProductDAO productDAO = new ProductDAO(); // 创建商品DAO对象
                     productDAO.updateProductStatus(product.getId(), newStatus); // 更新商品状态
                     JOptionPane.showMessageDialog(null,
-                            "商品已" + ("on_shelf".equals(newStatus) ? "上架" : "下架"),
+                            "商品已" + ("上架".equals(newStatus) ? "上架" : "下架"),
                             "操作成功",
                             JOptionPane.INFORMATION_MESSAGE); // 显示操作成功提示
                     // 保持当前筛选条件刷新商品列表
@@ -1408,18 +1564,9 @@ public class MainPanel extends JPanel {
                 // 获取父窗口
                 JFrame parentFrame = (JFrame) SwingUtilities.getWindowAncestor(card);
 
-                // 将当前页面压入栈（记录打开详情前的页面）
-                mainController.getWindowStack().push("product_detail_" + product.getId());
-                System.out.println("=== 商品详情打开 ===");
-                mainController.printStack();
-
-                // 创建商品详情对话框（构造函数中会自动显示，且是阻塞调用）
-                new ProductDetailDialog(parentFrame, product, currentUser, mainController);
-
-                // 对话框关闭后，从栈中移除
-                mainController.getWindowStack().pop();
-                System.out.println("=== 商品详情关闭 ===");
-                mainController.printStack();
+                // 创建商品详情对话框（阻塞调用）
+                ProductDetailDialog dialog = new ProductDetailDialog(parentFrame, product, currentUser, mainController);
+                dialog.setVisible(true);
             }
 
             @Override
@@ -1742,7 +1889,7 @@ public class MainPanel extends JPanel {
                 } else {
                     // 添加模式：新建商品（默认上架状态）
                     newProduct = new Product(0, name, description, price, stock, tags, tags, currentUser.getId(),
-                            null, "on_shelf");
+                            null, "上架");
                 }
                 newProduct.setTags(tags); // 设置标签
                 newProduct.setCategory(tags); // 设置类别
@@ -1928,7 +2075,7 @@ public class MainPanel extends JPanel {
                         p.getName(),
                         "¥" + String.format("%.2f", p.getPrice()),
                         p.getStock(),
-                        "on_shelf".equals(p.getStatus()) ? "上架" : "下架",
+                        "上架".equals(p.getStatus()) ? "上架" : "下架",
                         p.getId() // 存储商品ID用于操作
                 });
             }
@@ -2056,18 +2203,10 @@ public class MainPanel extends JPanel {
                                 }
                             }
                             if (product != null) {
-                                // 将商品详情压入栈
-                                mainController.getWindowStack().push("product_detail_" + product.getId());
-                                System.out.println("=== 商品详情打开 ===");
-                                mainController.printStack();
-
-                                new ProductDetailDialog((JFrame) SwingUtilities.getWindowAncestor(MainPanel.this),
+                                ProductDetailDialog dialog = new ProductDetailDialog(
+                                        (JFrame) SwingUtilities.getWindowAncestor(MainPanel.this),
                                         product, currentUser, mainController);
-
-                                // 对话框关闭后，从栈中移除
-                                mainController.getWindowStack().pop();
-                                System.out.println("=== 商品详情关闭 ===");
-                                mainController.printStack();
+                                dialog.setVisible(true);
                             }
                         }
                     }
@@ -2136,7 +2275,7 @@ public class MainPanel extends JPanel {
 
         ProductDAO productDAO = new ProductDAO();
         for (int id : selectedProductIds) {
-            productDAO.updateProductStatus(id, "on_shelf");
+            productDAO.updateProductStatus(id, "上架");
         }
         JOptionPane.showMessageDialog(this, "批量上架成功");
         // 刷新表格视图
@@ -2155,7 +2294,7 @@ public class MainPanel extends JPanel {
 
         ProductDAO productDAO = new ProductDAO();
         for (int id : selectedProductIds) {
-            productDAO.updateProductStatus(id, "off_shelf");
+            productDAO.updateProductStatus(id, "下架");
         }
         JOptionPane.showMessageDialog(this, "批量下架成功");
         // 刷新表格视图
@@ -2238,8 +2377,10 @@ public class MainPanel extends JPanel {
             Product product = findProductById(id, products);
             if (product != null) {
                 // 显示商品详情对话框
-                new ProductDetailDialog((JFrame) SwingUtilities.getWindowAncestor(mainPanel), product,
+                ProductDetailDialog dialog = new ProductDetailDialog(
+                        (JFrame) SwingUtilities.getWindowAncestor(mainPanel), product,
                         mainPanel.currentUser);
+                dialog.setVisible(true);
             }
         }
     }

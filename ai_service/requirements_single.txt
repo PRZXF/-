@@ -1,0 +1,6 @@
+# AI Image Recognition Script Dependencies
+# For recognize_image.py (single-run version)
+
+tensorflow==2.13.0
+Pillow==10.0.0
+numpy==1.24.3

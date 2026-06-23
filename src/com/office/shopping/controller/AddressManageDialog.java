@@ -3,8 +3,8 @@ package com.office.shopping.controller; // 声明包名
 import com.office.shopping.model.Address; // 导入地址模型类
 import com.office.shopping.model.User; // 导入用户模型类
 import com.office.shopping.service.AddressService; // 导入地址服务类
-import com.office.shopping.util.ButtonStyle; // 导入按钮样式工具类
-import com.office.shopping.util.ChinaProvinces; // 导入中国省份数据工具类
+import com.office.shopping.controller.ButtonStyle; // 导入按钮样式工具类
+import com.office.shopping.model.ChinaProvinces; // 导入中国省份数据工具类
 
 import javax.swing.*; // 导入Swing组件包
 import javax.swing.event.DocumentEvent; // 导入文档事件类
